@@ -35,12 +35,13 @@
   const STORAGE_KEY = "device.selected";
   const LAST_HID_KEY = "mouse.lastHid";
   const DEFAULT_DEVICE_ID = "chaos";
-  const VALID_DEVICE_IDS = Object.freeze(["chaos", "rapoo", "atk", "ninjutso", "logitech", "razer"]);
+  const VALID_DEVICE_IDS = Object.freeze(["chaos", "rapoo", "atk", "crdrako", "ninjutso", "logitech", "razer"]);
   const VALID = new Set(VALID_DEVICE_IDS);
   const PROTOCOL_SCRIPT_BY_DEVICE = Object.freeze({
     chaos: "./src/protocols/protocol_api_chaos.js",
     rapoo: "./src/protocols/protocol_api_rapoo.js",
     atk: "./src/protocols/protocol_api_atk.js",
+    crdrako: "./src/protocols/protocol_api_crdrkao.js",
     ninjutso: "./src/protocols/protocol_api_ninjutso.js",
     logitech: "./src/protocols/protocol_api_logitech.js",
     razer: "./src/protocols/protocol_api_razer.js",
@@ -52,11 +53,20 @@
   const RAZER_VENDOR_ID = 0x1532;
   const RAZER_SUPPORTED_PIDS = new Set([0x00b3, 0x00b6, 0x00b7, 0x00c0, 0x00c1, 0x00c2, 0x00c3, 0x00c4, 0x00c5, 0x00e5, 0x00e6]);
   const RAZER_DEFAULT_CONTROL_USAGE_PAGE = 0x0c;
+  const CRDRAKO_VENDOR_ID = 0x373e;
+  const CRDRAKO_SUPPORTED_PIDS = new Set([0x006a, 0x006b]);
 
   function _isRazerSupportedVidPid(d) {
     return (
       Number(d?.vendorId) === RAZER_VENDOR_ID
       && RAZER_SUPPORTED_PIDS.has(Number(d?.productId))
+    );
+  }
+
+  function _isCrdrakoSupportedVidPid(d) {
+    return (
+      Number(d?.vendorId) === CRDRAKO_VENDOR_ID
+      && CRDRAKO_SUPPORTED_PIDS.has(Number(d?.productId))
     );
   }
 
@@ -328,6 +338,10 @@
     );
   }
 
+  function _isCrdrakoDevice(d) {
+    return _isCrdrakoSupportedVidPid(d);
+  }
+
   function _isRazerDevice(d) {
     return _isRazerSupportedVidPid(d);
   }
@@ -409,6 +423,15 @@
         { vendorId: 0x046d, usagePage: 0xff00, usage: 0x02 },
         { vendorId: 0x046d, usagePage: 0xff00 },
       ],
+    },
+    {
+      type: "crdrako",
+      label: "CRDRAKO",
+      match: _isCrdrakoDevice,
+      filters: Array.from(CRDRAKO_SUPPORTED_PIDS, (productId) => ({
+        vendorId: CRDRAKO_VENDOR_ID,
+        productId,
+      })),
     },
     {
       type: "razer",
@@ -596,6 +619,7 @@
     if (type === "ninjutso") return list.filter(_isNinjutsoDevice);
     if (type === "chaos") return list.filter(_isChaosDevice);
     if (type === "logitech") return list.filter(_isLogitechDevice);
+    if (type === "crdrako") return list.filter(_isCrdrakoDevice);
     if (type === "razer") return list.filter(_isRazerDevice);
     return [];
   }
@@ -608,6 +632,7 @@
       || _isNinjutsoDevice(d)
       || _isChaosDevice(d)
       || _isLogitechDevice(d)
+      || _isCrdrakoDevice(d)
       || _isRazerDevice(d)
     ));
   }
@@ -790,6 +815,7 @@
     }
     if (vid === 0x1915) return "chaos";
     if (vid === 0x046d) return "logitech";
+    if (vid === CRDRAKO_VENDOR_ID && CRDRAKO_SUPPORTED_PIDS.has(pid)) return "crdrako";
     if (vid === RAZER_VENDOR_ID && RAZER_SUPPORTED_PIDS.has(pid)) return "razer";
     return null;
   }

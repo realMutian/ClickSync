@@ -70,52 +70,76 @@
   // 1) Device constants & capability model
   // ============================================================
   const CRDRAKO_VENDOR_ID = 0x373e;
+  const CRDRAKO_PRODUCT_ID_006A = 0x006a;
   const CRDRAKO_PRODUCT_ID_006B = 0x006b;
   const CRDRAKO_REPORT_ID = 0x00;
   const CRDRAKO_REPORT_LEN = 64;
-  const CRDRAKO_DEVICE_ID_DEFAULT = 0x02;
-  const CRDRAKO_MAX_DPI_STAGES = 6;
+  const CRDRAKO_DEVICE_ID_WIRED = 0x00;
+  const CRDRAKO_DEVICE_ID_WIRELESS_LIGHT = 0x01;
+  const CRDRAKO_DEVICE_ID_WIRELESS = 0x02;
+  const CRDRAKO_DEVICE_ID_DEFAULT = CRDRAKO_DEVICE_ID_WIRELESS;
+  const CRDRAKO_PROFILE_ID_DEFAULT = 0x01;
+  const CRDRAKO_PROFILE_ID_MIN = 0x01;
+  const CRDRAKO_PROFILE_ID_MAX = 0x03;
+  const CRDRAKO_MIN_DPI = 50;
+  const CRDRAKO_MAX_DPI = 30000;
+  const CRDRAKO_DPI_STEP = 50;
+  const CRDRAKO_MAX_DPI_STAGES = 5;
+  const CRDRAKO_KEYMAP_BUTTON_COUNT = 5;
   const CRDRAKO_BUSY_RETRY = 5;
   const CRDRAKO_BUSY_POLL = 30;
   const CRDRAKO_RETRY_DELAY_MS = 20;
   const CRDRAKO_POST_OPEN_SETTLE_MS = 80;
 
   const PID = Object.freeze({
+    CRDRAKO_006A: CRDRAKO_PRODUCT_ID_006A,
     CRDRAKO_006B: CRDRAKO_PRODUCT_ID_006B,
   });
 
   const PID_NAME = Object.freeze({
-    [PID.CRDRAKO_006B]: "CRDRAKO Mouse",
+    [PID.CRDRAKO_006A]: "CRDRAKO KO-ONE Wired",
+    [PID.CRDRAKO_006B]: "CRDRAKO KO-ONE 8K",
   });
 
-  const SUPPORTED_PIDS = Object.freeze([PID.CRDRAKO_006B]);
+  const SUPPORTED_PIDS = Object.freeze([PID.CRDRAKO_006A, PID.CRDRAKO_006B]);
   const SUPPORTED_PID_SET = new Set(SUPPORTED_PIDS);
+  const CRDRAKO_WIRELESS_LIGHT_FIELDS = new Set(["lightingEffect", "lightness"]);
+
+  const COMMON_DEVICE_CAPABILITIES = Object.freeze({
+    polling: true,
+    battery: true,
+    charging: true,
+    dpi: true,
+    dpiStages: true,
+    activeDpiStageIndex: true,
+    idle: true,
+    lod: true,
+    angleSnap: true,
+    motionSync: true,
+    rippleControl: true,
+    competitiveMode: true,
+    hyperMode: true,
+    dpiXYOnOff: true,
+    dpiIndicator: true,
+    buttonCombine: true,
+    debounceTime: true,
+    speedEnable: true,
+    keyMapping: true,
+    lightingEffect: true,
+    lightness: true,
+    dpiStageColors: true,
+    macro: false,
+    firmwareUpgrade: false,
+  });
 
   const DEVICE_CAPABILITIES = Object.freeze({
+    [PID.CRDRAKO_006A]: Object.freeze({
+      ...COMMON_DEVICE_CAPABILITIES,
+      lightingEffect: false,
+      lightness: false,
+    }),
     [PID.CRDRAKO_006B]: Object.freeze({
-      polling: true,
-      battery: true,
-      charging: true,
-      dpi: true,
-      dpiStages: true,
-      activeDpiStageIndex: true,
-      idle: true,
-      lod: true,
-      angleSnap: true,
-      motionSync: true,
-      rippleControl: true,
-      hyperMode: true,
-      dpiXYOnOff: true,
-      dpiIndicator: true,
-      buttonCombine: true,
-      debounceTime: true,
-      speedEnable: true,
-      keyMapping: true,
-      lightingEffect: true,
-      lightness: true,
-      dpiStageColors: true,
-      macro: false,
-      firmwareUpgrade: false,
+      ...COMMON_DEVICE_CAPABILITIES,
     }),
   });
 
@@ -134,6 +158,7 @@
       angleSnap: false,
       motionSync: false,
       rippleControl: false,
+      competitiveMode: false,
       hyperMode: false,
       dpiXYOnOff: false,
       dpiIndicator: false,
@@ -170,8 +195,40 @@
     return normalized;
   }
 
-  function txForField(_pid, _field) {
-    return CRDRAKO_DEVICE_ID_DEFAULT;
+  function normalizeProfileId(v, fallback = CRDRAKO_PROFILE_ID_DEFAULT) {
+    const n = Number(v);
+    if (!Number.isFinite(n)) return normalizeProfileId(fallback, CRDRAKO_PROFILE_ID_DEFAULT);
+    return clampInt(n, CRDRAKO_PROFILE_ID_MIN, CRDRAKO_PROFILE_ID_MAX);
+  }
+
+  function isDebugEnabled() {
+    try {
+      return typeof localStorage !== "undefined" && localStorage.DEBUG_CRDRAKO === "1";
+    } catch {
+      return false;
+    }
+  }
+
+  function hexPreview(bytes, len = 32) {
+    const u8 = bytes instanceof Uint8Array ? bytes : toDataViewU8(bytes);
+    return Array.from(u8.slice(0, clampInt(len, 0, 64)))
+      .map((x) => clampU8(x).toString(16).padStart(2, "0"))
+      .join(" ");
+  }
+
+  function debugCrdrako(scope, payload) {
+    if (!isDebugEnabled()) return;
+    try {
+      console.debug(`[CRDRAKO] ${scope}`, payload);
+    } catch { }
+  }
+
+  function txForField(pid, field) {
+    const normalizedPid = Number(pid) & 0xffff;
+    if (normalizedPid === PID.CRDRAKO_006B && CRDRAKO_WIRELESS_LIGHT_FIELDS.has(String(field || ""))) {
+      return CRDRAKO_DEVICE_ID_WIRELESS_LIGHT;
+    }
+    return CRDRAKO_DEVICE_ID_WIRELESS;
   }
 
   class SendQueue {
@@ -221,8 +278,26 @@
 
     async _sendFeature(payload) {
       this._requireOpenDevice();
+      let bytes = ProtocolCodec.fitReport(payload);
+      if (
+        (Number(this.productId) & 0xffff) === PID.CRDRAKO_006A
+        && bytes[2] === CRDRAKO_DEVICE_ID_WIRELESS
+      ) {
+        bytes = bytes.slice(0);
+        bytes[2] = CRDRAKO_DEVICE_ID_WIRED;
+      }
+      debugCrdrako("sendFeatureReport", {
+        reportId: CRDRAKO_REPORT_ID,
+        length: bytes.byteLength,
+        productId: `0x${(Number(this.productId) & 0xffff).toString(16).padStart(4, "0")}`,
+        reportDeviceId: clampU8(bytes[2]),
+        targetId: clampU8(bytes[6]),
+        commandClass: clampU8(bytes[4]),
+        commandId: clampU8(bytes[5]),
+        hex: hexPreview(bytes),
+      });
       await this._withTimeout(
-        this.device.sendFeatureReport(CRDRAKO_REPORT_ID, payload),
+        this.device.sendFeatureReport(CRDRAKO_REPORT_ID, bytes),
         this.sendTimeoutMs,
         "IO_WRITE_TIMEOUT",
         `sendFeatureReport timeout (${this.sendTimeoutMs}ms)`
@@ -237,7 +312,13 @@
         "IO_READ_TIMEOUT",
         `receiveFeatureReport timeout (${this.readTimeoutMs}ms)`
       );
-      return ProtocolCodec.fitReport(raw);
+      const bytes = ProtocolCodec.fitReport(raw);
+      debugCrdrako("receiveFeatureReport", {
+        reportId: CRDRAKO_REPORT_ID,
+        length: bytes.byteLength,
+        hex: hexPreview(bytes),
+      });
+      return bytes;
     }
 
     _isResponseOk(requestBytes, responseBytes, hidIndex, checkHeader) {
@@ -317,6 +398,15 @@
 
         this.hidIndex = settled.hidIndex;
         const parsed = ProtocolCodec.parseCrdrakoReport(settled.buffer, this.hidIndex, requestBytes);
+        debugCrdrako("parsedResponse", {
+          hidIndex: parsed.hidIndex,
+          status: `0x${parsed.status.toString(16).padStart(2, "0")}`,
+          commandClass: `0x${parsed.commandClass.toString(16).padStart(2, "0")}`,
+          commandId: `0x${parsed.commandId.toString(16).padStart(2, "0")}`,
+          targetId: parsed.targetId,
+          value0: parsed.values?.[0],
+          value1: parsed.values?.[1],
+        });
 
         if (checkHeader && !ProtocolCodec.matchResponse(requestBytes, parsed)) {
           throw new ProtocolError("Response does not match request header", "RESPONSE_MISMATCH", {
@@ -372,6 +462,7 @@
     },
 
     encodeCrdrakoReport({
+      reportDeviceId = null,
       deviceId = CRDRAKO_DEVICE_ID_DEFAULT,
       commandClass = 0x00,
       commandId = 0x00,
@@ -391,7 +482,7 @@
       }
 
       const out = new Uint8Array(CRDRAKO_REPORT_LEN);
-      out[2] = clampU8(deviceId);
+      out[2] = clampU8(reportDeviceId == null ? deviceId : reportDeviceId);
       out[3] = clampU8(finalDataSize);
       out[4] = clampU8(commandClass);
       out[5] = clampU8(commandId);
@@ -430,22 +521,34 @@
         ? ProtocolCodec.inferHidIndex(requestBytes, u8, hidIndexHint)
         : clampInt(hidIndexHint, 0, 1);
       const argsStart = 7 - hidIndex;
+      const valueStart = 8 - hidIndex;
       const maxArgs = Math.max(0, CRDRAKO_REPORT_LEN - argsStart);
       const lenA = clampInt(u8[4 - hidIndex], 0, maxArgs);
       const lenB = clampInt(u8[3 - hidIndex], 0, maxArgs);
       const payloadSize = lenA > 0 ? lenA : lenB;
       const argsEnd = Math.min(CRDRAKO_REPORT_LEN, argsStart + payloadSize);
+      const commandClass = requestBytes ? clampU8(requestBytes[4]) : clampU8(u8[5 - hidIndex]);
       return {
         status: clampU8(u8[1 - hidIndex]),
         hidIndex,
         deviceId: clampU8(u8[2 - hidIndex]),
+        targetId: clampU8(u8[7 - hidIndex]),
         payloadSize,
-        commandClass: clampU8(u8[4 - hidIndex]),
+        commandClass,
         commandId: clampU8(u8[6 - hidIndex]),
+        valueStart,
         arguments: u8.slice(argsStart),
         argumentsData: u8.slice(argsStart, argsEnd),
+        values: u8.slice(valueStart),
         raw: u8,
       };
+    },
+
+    valueAt(response, offset = 0, fallback = 0) {
+      const parsed = response?.raw ? response : ProtocolCodec.parseCrdrakoReport(response);
+      const idx = clampInt(offset, 0, CRDRAKO_REPORT_LEN);
+      const values = parsed?.values instanceof Uint8Array ? parsed.values : new Uint8Array();
+      return clampU8(values[idx] ?? fallback);
     },
 
     matchResponse(request, response) {
@@ -478,261 +581,299 @@
         });
       },
 
-      getPollingRate(deviceId = CRDRAKO_DEVICE_ID_DEFAULT) {
+      getProfileId(deviceId = CRDRAKO_DEVICE_ID_DEFAULT) {
+        return ProtocolCodec.encodeCrdrakoReport({
+          deviceId,
+          commandClass: 0x00,
+          commandId: 0x85,
+          dataSize: 0x01,
+        });
+      },
+
+      getProfileList(deviceId = CRDRAKO_DEVICE_ID_DEFAULT) {
+        return ProtocolCodec.encodeCrdrakoReport({
+          deviceId,
+          commandClass: 0x00,
+          commandId: 0x86,
+          dataSize: 0x01,
+        });
+      },
+
+      getPollingRate(deviceId = CRDRAKO_DEVICE_ID_DEFAULT, targetId = CRDRAKO_PROFILE_ID_DEFAULT) {
         return ProtocolCodec.encodeCrdrakoReport({
           deviceId,
           commandClass: 0x01,
           commandId: 0x80,
           dataSize: 0x02,
-          arguments: [clampU8(deviceId), 0x00],
+          arguments: [normalizeProfileId(targetId), 0x00],
         });
       },
 
-      setPollingRate(deviceId = CRDRAKO_DEVICE_ID_DEFAULT, pollingCode = 0x01) {
+      setPollingRate(deviceId = CRDRAKO_DEVICE_ID_DEFAULT, targetId = CRDRAKO_PROFILE_ID_DEFAULT, pollingCode = 0x01) {
         return ProtocolCodec.encodeCrdrakoReport({
           deviceId,
           commandClass: 0x01,
           commandId: 0x00,
           dataSize: 0x02,
-          arguments: [clampU8(deviceId), clampU8(pollingCode)],
+          arguments: [normalizeProfileId(targetId), clampU8(pollingCode)],
         });
       },
 
-      getSleepTime(deviceId = CRDRAKO_DEVICE_ID_DEFAULT) {
+      getSleepTime(deviceId = CRDRAKO_DEVICE_ID_DEFAULT, targetId = CRDRAKO_PROFILE_ID_DEFAULT) {
         return ProtocolCodec.encodeCrdrakoReport({
           deviceId,
           commandClass: 0x00,
           commandId: 0x87,
           dataSize: 0x03,
-          arguments: [clampU8(deviceId), 0x00, 0x00],
+          arguments: [normalizeProfileId(targetId), 0x00, 0x00],
         });
       },
 
-      setSleepTime(deviceId = CRDRAKO_DEVICE_ID_DEFAULT, idleSec = 300) {
+      setSleepTime(deviceId = CRDRAKO_DEVICE_ID_DEFAULT, targetId = CRDRAKO_PROFILE_ID_DEFAULT, idleSec = 300) {
         const value = clampU16(idleSec);
         return ProtocolCodec.encodeCrdrakoReport({
           deviceId,
           commandClass: 0x00,
           commandId: 0x07,
           dataSize: 0x03,
-          arguments: [clampU8(deviceId), (value >> 8) & 0xff, value & 0xff],
+          arguments: [normalizeProfileId(targetId), (value >> 8) & 0xff, value & 0xff],
         });
       },
 
-      getLod(deviceId = CRDRAKO_DEVICE_ID_DEFAULT) {
+      getLod(deviceId = CRDRAKO_DEVICE_ID_DEFAULT, targetId = CRDRAKO_PROFILE_ID_DEFAULT) {
         return ProtocolCodec.encodeCrdrakoReport({
           deviceId,
           commandClass: 0x01,
           commandId: 0x88,
           dataSize: 0x02,
-          arguments: [clampU8(deviceId), 0x00],
+          arguments: [normalizeProfileId(targetId), 0x00],
         });
       },
 
-      setLod(deviceId = CRDRAKO_DEVICE_ID_DEFAULT, lodEncoded = 1) {
+      setLod(deviceId = CRDRAKO_DEVICE_ID_DEFAULT, targetId = CRDRAKO_PROFILE_ID_DEFAULT, lodEncoded = 1) {
         return ProtocolCodec.encodeCrdrakoReport({
           deviceId,
           commandClass: 0x01,
           commandId: 0x08,
           dataSize: 0x02,
-          arguments: [clampU8(deviceId), clampU8(lodEncoded)],
+          arguments: [normalizeProfileId(targetId), clampU8(lodEncoded)],
         });
       },
 
-      getAngleSnap(deviceId = CRDRAKO_DEVICE_ID_DEFAULT) {
+      getAngleSnap(deviceId = CRDRAKO_DEVICE_ID_DEFAULT, targetId = CRDRAKO_PROFILE_ID_DEFAULT) {
         return ProtocolCodec.encodeCrdrakoReport({
           deviceId,
           commandClass: 0x01,
           commandId: 0x84,
           dataSize: 0x02,
-          arguments: [clampU8(deviceId), 0x00],
+          arguments: [normalizeProfileId(targetId), 0x00],
         });
       },
 
-      setAngleSnap(deviceId = CRDRAKO_DEVICE_ID_DEFAULT, enabled = false) {
+      setAngleSnap(deviceId = CRDRAKO_DEVICE_ID_DEFAULT, targetId = CRDRAKO_PROFILE_ID_DEFAULT, enabled = false) {
         return ProtocolCodec.encodeCrdrakoReport({
           deviceId,
           commandClass: 0x01,
           commandId: 0x04,
           dataSize: 0x02,
-          arguments: [clampU8(deviceId), enabled ? 0x01 : 0x00],
+          arguments: [normalizeProfileId(targetId), enabled ? 0x01 : 0x00],
         });
       },
 
-      getMotionSync(deviceId = CRDRAKO_DEVICE_ID_DEFAULT) {
+      getMotionSync(deviceId = CRDRAKO_DEVICE_ID_DEFAULT, targetId = CRDRAKO_PROFILE_ID_DEFAULT) {
         return ProtocolCodec.encodeCrdrakoReport({
           deviceId,
           commandClass: 0x01,
           commandId: 0x89,
           dataSize: 0x02,
-          arguments: [clampU8(deviceId), 0x00],
+          arguments: [normalizeProfileId(targetId), 0x00],
         });
       },
 
-      setMotionSync(deviceId = CRDRAKO_DEVICE_ID_DEFAULT, enabled = false) {
+      setMotionSync(deviceId = CRDRAKO_DEVICE_ID_DEFAULT, targetId = CRDRAKO_PROFILE_ID_DEFAULT, enabled = false) {
         return ProtocolCodec.encodeCrdrakoReport({
           deviceId,
           commandClass: 0x01,
           commandId: 0x09,
           dataSize: 0x02,
-          arguments: [clampU8(deviceId), enabled ? 0x01 : 0x00],
+          arguments: [normalizeProfileId(targetId), enabled ? 0x01 : 0x00],
         });
       },
 
-      getRippleControl(deviceId = CRDRAKO_DEVICE_ID_DEFAULT) {
+      getRippleControl(deviceId = CRDRAKO_DEVICE_ID_DEFAULT, targetId = CRDRAKO_PROFILE_ID_DEFAULT) {
         return ProtocolCodec.encodeCrdrakoReport({
           deviceId,
           commandClass: 0x01,
           commandId: 0x8a,
           dataSize: 0x02,
-          arguments: [clampU8(deviceId), 0x00],
+          arguments: [normalizeProfileId(targetId), 0x00],
         });
       },
 
-      setRippleControl(deviceId = CRDRAKO_DEVICE_ID_DEFAULT, enabled = false) {
+      setRippleControl(deviceId = CRDRAKO_DEVICE_ID_DEFAULT, targetId = CRDRAKO_PROFILE_ID_DEFAULT, enabled = false) {
         return ProtocolCodec.encodeCrdrakoReport({
           deviceId,
           commandClass: 0x01,
           commandId: 0x0a,
           dataSize: 0x02,
-          arguments: [clampU8(deviceId), enabled ? 0x01 : 0x00],
+          arguments: [normalizeProfileId(targetId), enabled ? 0x01 : 0x00],
         });
       },
 
-      getHyperMode(deviceId = CRDRAKO_DEVICE_ID_DEFAULT) {
+      getHyperMode(deviceId = CRDRAKO_DEVICE_ID_DEFAULT, targetId = CRDRAKO_PROFILE_ID_DEFAULT) {
         return ProtocolCodec.encodeCrdrakoReport({
           deviceId,
           commandClass: 0x01,
           commandId: 0x8b,
           dataSize: 0x02,
-          arguments: [clampU8(deviceId), 0x00],
+          arguments: [normalizeProfileId(targetId), 0x00],
         });
       },
 
-      setHyperMode(deviceId = CRDRAKO_DEVICE_ID_DEFAULT, enabled = false) {
+      setHyperMode(deviceId = CRDRAKO_DEVICE_ID_DEFAULT, targetId = CRDRAKO_PROFILE_ID_DEFAULT, enabled = false) {
         return ProtocolCodec.encodeCrdrakoReport({
           deviceId,
           commandClass: 0x01,
           commandId: 0x0b,
           dataSize: 0x02,
-          arguments: [clampU8(deviceId), enabled ? 0x01 : 0x00],
+          arguments: [normalizeProfileId(targetId), enabled ? 0x01 : 0x00],
         });
       },
 
-      getDpiXyOnOff(deviceId = CRDRAKO_DEVICE_ID_DEFAULT) {
+      getCompetitiveMode(deviceId = CRDRAKO_DEVICE_ID_DEFAULT, targetId = CRDRAKO_PROFILE_ID_DEFAULT) {
+        return ProtocolCodec.encodeCrdrakoReport({
+          deviceId,
+          commandClass: 0x01,
+          commandId: 0x93,
+          dataSize: 0x02,
+          arguments: [normalizeProfileId(targetId), 0x00],
+        });
+      },
+
+      setCompetitiveMode(deviceId = CRDRAKO_DEVICE_ID_DEFAULT, targetId = CRDRAKO_PROFILE_ID_DEFAULT, enabled = false) {
+        return ProtocolCodec.encodeCrdrakoReport({
+          deviceId,
+          commandClass: 0x01,
+          commandId: 0x13,
+          dataSize: 0x02,
+          arguments: [normalizeProfileId(targetId), enabled ? 0x01 : 0x00],
+        });
+      },
+
+      getDpiXyOnOff(deviceId = CRDRAKO_DEVICE_ID_DEFAULT, targetId = CRDRAKO_PROFILE_ID_DEFAULT) {
         return ProtocolCodec.encodeCrdrakoReport({
           deviceId,
           commandClass: 0x01,
           commandId: 0x8d,
           dataSize: 0x02,
-          arguments: [clampU8(deviceId), 0x00],
+          arguments: [normalizeProfileId(targetId), 0x00],
         });
       },
 
-      setDpiXyOnOff(deviceId = CRDRAKO_DEVICE_ID_DEFAULT, enabled = false) {
+      setDpiXyOnOff(deviceId = CRDRAKO_DEVICE_ID_DEFAULT, targetId = CRDRAKO_PROFILE_ID_DEFAULT, enabled = false) {
         return ProtocolCodec.encodeCrdrakoReport({
           deviceId,
           commandClass: 0x01,
           commandId: 0x0d,
           dataSize: 0x02,
-          arguments: [clampU8(deviceId), enabled ? 0x01 : 0x00],
+          arguments: [normalizeProfileId(targetId), enabled ? 0x01 : 0x00],
         });
       },
 
-      getDpiIndicator(deviceId = CRDRAKO_DEVICE_ID_DEFAULT) {
+      getDpiIndicator(deviceId = CRDRAKO_DEVICE_ID_DEFAULT, targetId = CRDRAKO_PROFILE_ID_DEFAULT) {
         return ProtocolCodec.encodeCrdrakoReport({
           deviceId,
           commandClass: 0x02,
           commandId: 0x84,
           dataSize: 0x02,
-          arguments: [clampU8(deviceId), 0x00],
+          arguments: [normalizeProfileId(targetId), 0x00],
         });
       },
 
-      setDpiIndicator(deviceId = CRDRAKO_DEVICE_ID_DEFAULT, enabled = false) {
+      setDpiIndicator(deviceId = CRDRAKO_DEVICE_ID_DEFAULT, targetId = CRDRAKO_PROFILE_ID_DEFAULT, enabled = false) {
         return ProtocolCodec.encodeCrdrakoReport({
           deviceId,
           commandClass: 0x02,
           commandId: 0x04,
           dataSize: 0x02,
-          arguments: [clampU8(deviceId), enabled ? 0x01 : 0x00],
+          arguments: [normalizeProfileId(targetId), enabled ? 0x01 : 0x00],
         });
       },
 
-      getButtonCombine(deviceId = CRDRAKO_DEVICE_ID_DEFAULT) {
+      getButtonCombine(deviceId = CRDRAKO_DEVICE_ID_DEFAULT, targetId = CRDRAKO_PROFILE_ID_DEFAULT) {
         return ProtocolCodec.encodeCrdrakoReport({
           deviceId,
           commandClass: 0x03,
           commandId: 0x81,
           dataSize: 0x02,
-          arguments: [clampU8(deviceId), 0x00],
+          arguments: [normalizeProfileId(targetId), 0x00],
         });
       },
 
-      setButtonCombine(deviceId = CRDRAKO_DEVICE_ID_DEFAULT, enabled = false) {
+      setButtonCombine(deviceId = CRDRAKO_DEVICE_ID_DEFAULT, targetId = CRDRAKO_PROFILE_ID_DEFAULT, enabled = false) {
         return ProtocolCodec.encodeCrdrakoReport({
           deviceId,
           commandClass: 0x03,
           commandId: 0x01,
           dataSize: 0x02,
-          arguments: [clampU8(deviceId), enabled ? 0x01 : 0x00],
+          arguments: [normalizeProfileId(targetId), enabled ? 0x01 : 0x00],
         });
       },
 
-      getDebounceTime(deviceId = CRDRAKO_DEVICE_ID_DEFAULT) {
+      getDebounceTime(deviceId = CRDRAKO_DEVICE_ID_DEFAULT, targetId = CRDRAKO_PROFILE_ID_DEFAULT) {
         return ProtocolCodec.encodeCrdrakoReport({
           deviceId,
           commandClass: 0x00,
           commandId: 0x88,
           dataSize: 0x02,
-          arguments: [clampU8(deviceId), 0x00],
+          arguments: [normalizeProfileId(targetId), 0x00],
         });
       },
 
-      setDebounceTime(deviceId = CRDRAKO_DEVICE_ID_DEFAULT, debounce = 8) {
+      setDebounceTime(deviceId = CRDRAKO_DEVICE_ID_DEFAULT, targetId = CRDRAKO_PROFILE_ID_DEFAULT, debounce = 8) {
         return ProtocolCodec.encodeCrdrakoReport({
           deviceId,
           commandClass: 0x00,
           commandId: 0x08,
           dataSize: 0x02,
-          arguments: [clampU8(deviceId), clampU8(debounce)],
+          arguments: [normalizeProfileId(targetId), clampU8(debounce)],
         });
       },
 
-      getSpeedEnable(deviceId = CRDRAKO_DEVICE_ID_DEFAULT) {
+      getSpeedEnable(deviceId = CRDRAKO_DEVICE_ID_DEFAULT, targetId = CRDRAKO_PROFILE_ID_DEFAULT) {
         return ProtocolCodec.encodeCrdrakoReport({
           deviceId,
           commandClass: 0x00,
           commandId: 0x9a,
           dataSize: 0x03,
-          arguments: [clampU8(deviceId), 0x00, 0x00],
+          arguments: [normalizeProfileId(targetId), 0x00, 0x00],
         });
       },
 
-      setSpeedEnable(deviceId = CRDRAKO_DEVICE_ID_DEFAULT, enabled = false, speedWindow = 0) {
+      setSpeedEnable(deviceId = CRDRAKO_DEVICE_ID_DEFAULT, targetId = CRDRAKO_PROFILE_ID_DEFAULT, enabled = false, speedWindow = 0) {
         return ProtocolCodec.encodeCrdrakoReport({
           deviceId,
           commandClass: 0x00,
           commandId: 0x1a,
           dataSize: 0x03,
-          arguments: [clampU8(deviceId), enabled ? 0x01 : 0x00, clampU8(speedWindow)],
+          arguments: [normalizeProfileId(targetId), enabled ? 0x01 : 0x00, clampU8(speedWindow)],
         });
       },
 
-      getDpiStages(deviceId = CRDRAKO_DEVICE_ID_DEFAULT, slotCount = CRDRAKO_MAX_DPI_STAGES) {
+      getDpiStages(deviceId = CRDRAKO_DEVICE_ID_DEFAULT, targetId = CRDRAKO_PROFILE_ID_DEFAULT, slotCount = CRDRAKO_MAX_DPI_STAGES) {
         return ProtocolCodec.encodeCrdrakoReport({
           deviceId,
           commandClass: 0x01,
           commandId: 0x81,
           dataSize: 0x0a,
-          arguments: [clampU8(deviceId), clampInt(slotCount, 1, CRDRAKO_MAX_DPI_STAGES)],
+          arguments: [normalizeProfileId(targetId), clampInt(slotCount, 1, CRDRAKO_MAX_DPI_STAGES)],
         });
       },
 
-      setDpiStages(deviceId = CRDRAKO_DEVICE_ID_DEFAULT, stages = [], stageCount = stages.length) {
+      setDpiStages(deviceId = CRDRAKO_DEVICE_ID_DEFAULT, targetId = CRDRAKO_PROFILE_ID_DEFAULT, stages = [], stageCount = stages.length) {
         const count = clampInt(stageCount, 1, CRDRAKO_MAX_DPI_STAGES);
         const args = new Uint8Array(26);
-        args[0] = clampU8(deviceId);
+        args[0] = normalizeProfileId(targetId);
         args[1] = clampU8(count);
         for (let i = 0; i < CRDRAKO_MAX_DPI_STAGES; i++) {
           const stage = stages[i] || stages[stages.length - 1] || { x: 1600, y: 1600 };
@@ -753,37 +894,37 @@
         });
       },
 
-      getActiveDpiStage(deviceId = CRDRAKO_DEVICE_ID_DEFAULT) {
+      getActiveDpiStage(deviceId = CRDRAKO_DEVICE_ID_DEFAULT, targetId = CRDRAKO_PROFILE_ID_DEFAULT) {
         return ProtocolCodec.encodeCrdrakoReport({
           deviceId,
           commandClass: 0x01,
           commandId: 0x82,
           dataSize: 0x02,
-          arguments: [clampU8(deviceId), 0x00],
+          arguments: [normalizeProfileId(targetId), 0x00],
         });
       },
 
-      setActiveDpiStage(deviceId = CRDRAKO_DEVICE_ID_DEFAULT, oneBasedIndex = 1) {
+      setActiveDpiStage(deviceId = CRDRAKO_DEVICE_ID_DEFAULT, targetId = CRDRAKO_PROFILE_ID_DEFAULT, oneBasedIndex = 1) {
         return ProtocolCodec.encodeCrdrakoReport({
           deviceId,
           commandClass: 0x01,
           commandId: 0x02,
           dataSize: 0x02,
-          arguments: [clampU8(deviceId), clampInt(oneBasedIndex, 1, CRDRAKO_MAX_DPI_STAGES)],
+          arguments: [normalizeProfileId(targetId), clampInt(oneBasedIndex, 1, CRDRAKO_MAX_DPI_STAGES)],
         });
       },
 
-      getDpiStageColors(deviceId = CRDRAKO_DEVICE_ID_DEFAULT) {
+      getDpiStageColors(deviceId = CRDRAKO_DEVICE_ID_DEFAULT, targetId = CRDRAKO_PROFILE_ID_DEFAULT) {
         return ProtocolCodec.encodeCrdrakoReport({
           deviceId,
           commandClass: 0x02,
           commandId: 0x81,
           dataSize: 0x13,
-          arguments: [clampU8(deviceId)],
+          arguments: [normalizeProfileId(targetId)],
         });
       },
 
-      setDpiStageColors(deviceId = CRDRAKO_DEVICE_ID_DEFAULT, colorBytes = []) {
+      setDpiStageColors(deviceId = CRDRAKO_DEVICE_ID_DEFAULT, targetId = CRDRAKO_PROFILE_ID_DEFAULT, colorBytes = []) {
         const normalized = Array.isArray(colorBytes) ? colorBytes.slice(0, 18).map((x) => clampU8(x)) : [];
         while (normalized.length < 18) normalized.push(0);
         return ProtocolCodec.encodeCrdrakoReport({
@@ -791,7 +932,7 @@
           commandClass: 0x02,
           commandId: 0x01,
           dataSize: 0x13,
-          arguments: [clampU8(deviceId), ...normalized],
+          arguments: [normalizeProfileId(targetId), ...normalized],
         });
       },
 
@@ -844,9 +985,9 @@
         });
       },
 
-      getButtonMapping(deviceId = CRDRAKO_DEVICE_ID_DEFAULT, sourceCode = 0x01, funckey = 0x00, payloadBytes = []) {
+      getButtonMapping(deviceId = CRDRAKO_DEVICE_ID_DEFAULT, targetId = CRDRAKO_PROFILE_ID_DEFAULT, sourceCode = 0x01, funckey = 0x00, payloadBytes = []) {
         const payload = Array.isArray(payloadBytes) ? payloadBytes.slice(0, 16).map((x) => clampU8(x)) : [];
-        const args = [clampU8(deviceId), clampU8(sourceCode), 0x00, clampU8(funckey), clampU8(payload.length), ...payload];
+        const args = [normalizeProfileId(targetId), clampU8(sourceCode), 0x00, clampU8(funckey), clampU8(payload.length), ...payload];
         return ProtocolCodec.encodeCrdrakoReport({
           deviceId,
           commandClass: 0x03,
@@ -856,9 +997,9 @@
         });
       },
 
-      setButtonMapping(deviceId = CRDRAKO_DEVICE_ID_DEFAULT, sourceCode = 0x01, funckey = 0x00, payloadBytes = []) {
+      setButtonMapping(deviceId = CRDRAKO_DEVICE_ID_DEFAULT, targetId = CRDRAKO_PROFILE_ID_DEFAULT, sourceCode = 0x01, funckey = 0x00, payloadBytes = []) {
         const payload = Array.isArray(payloadBytes) ? payloadBytes.slice(0, 16).map((x) => clampU8(x)) : [];
-        const args = [clampU8(deviceId), clampU8(sourceCode), 0x00, clampU8(funckey), clampU8(payload.length), ...payload];
+        const args = [normalizeProfileId(targetId), clampU8(sourceCode), 0x00, clampU8(funckey), clampU8(payload.length), ...payload];
         return ProtocolCodec.encodeCrdrakoReport({
           deviceId,
           commandClass: 0x03,
@@ -873,22 +1014,23 @@
   // 4) Transformers
   // ============================================================
   const POLLING_ENCODE_MAP = new Map([
+    [125, 0x08],
+    [250, 0x04],
+    [500, 0x02],
     [1000, 0x01],
-    [2000, 0x02],
-    [4000, 0x04],
-    [8000, 0x08],
-    [500, 0x10],
-    [250, 0x20],
-    [125, 0x40],
+    [2000, 0x20],
+    [4000, 0x40],
+    [8000, 0x80],
   ]);
   const POLLING_DECODE_MAP = new Map([
+    [0x08, 125],
+    [0x04, 250],
+    [0x02, 500],
     [0x01, 1000],
-    [0x02, 2000],
-    [0x04, 4000],
-    [0x08, 8000],
-    [0x10, 500],
-    [0x20, 250],
-    [0x40, 125],
+    [0x10, 1000],
+    [0x20, 2000],
+    [0x40, 4000],
+    [0x80, 8000],
   ]);
 
   const TRANSFORMERS = Object.freeze({
@@ -918,7 +1060,10 @@
     },
 
     clampDpi(v) {
-      return clampInt(v, 100, 50000);
+      const clamped = clampInt(v, CRDRAKO_MIN_DPI, CRDRAKO_MAX_DPI);
+      const snapped = CRDRAKO_MIN_DPI
+        + Math.round((clamped - CRDRAKO_MIN_DPI) / CRDRAKO_DPI_STEP) * CRDRAKO_DPI_STEP;
+      return clampInt(snapped, CRDRAKO_MIN_DPI, CRDRAKO_MAX_DPI);
     },
 
     normalizeDpi(prevDpi, patch) {
@@ -977,13 +1122,14 @@
     },
 
     parseDpiStagesResponse(response) {
-      const args = response?.arguments instanceof Uint8Array ? response.arguments : new Uint8Array();
-      const count = clampInt(args[1] ?? 0, 0, CRDRAKO_MAX_DPI_STAGES);
+      const raw = response?.raw instanceof Uint8Array ? response.raw : new Uint8Array();
+      const hi = clampInt(response?.hidIndex ?? 0, 0, 1);
+      const count = clampInt(raw[8 - hi] ?? 0, 0, CRDRAKO_MAX_DPI_STAGES);
       const dpiStages = [];
       for (let i = 0; i < count; i++) {
-        const offset = 2 + i * 4;
-        const x = ((clampU8(args[offset]) << 8) | clampU8(args[offset + 1])) & 0xffff;
-        const y = ((clampU8(args[offset + 2]) << 8) | clampU8(args[offset + 3])) & 0xffff;
+        const offset = 9 - hi + i * 4;
+        const x = ((clampU8(raw[offset]) << 8) | clampU8(raw[offset + 1])) & 0xffff;
+        const y = ((clampU8(raw[offset + 2]) << 8) | clampU8(raw[offset + 3])) & 0xffff;
         dpiStages.push({
           x: TRANSFORMERS.clampDpi(x),
           y: TRANSFORMERS.clampDpi(y),
@@ -1152,11 +1298,11 @@
       key: "pollingHz",
       kind: "direct",
       priority: 10,
-      plan({ pid, caps, nextState }) {
+      plan({ pid, caps, nextState, targetId }) {
         requireCapability(caps, "polling", "pollingHz", pid);
         const tx = txForField(pid, "pollingHz");
         const code = TRANSFORMERS.pollingEncode(nextState.pollingHz);
-        return [{ packet: ProtocolCodec.commands.setPollingRate(tx, code) }];
+        return [{ packet: ProtocolCodec.commands.setPollingRate(tx, targetId, code) }];
       },
     },
 
@@ -1164,13 +1310,13 @@
       key: "dpi",
       kind: "virtual",
       priority: 20,
-      plan({ pid, caps, nextState }) {
+      plan({ pid, caps, nextState, targetId }) {
         requireCapability(caps, "dpi", "dpi/dpiX/dpiY", pid);
         const tx = txForField(pid, "dpi");
         const count = nextState.dpiStages.length;
         return [
-          { packet: ProtocolCodec.commands.setDpiStages(tx, nextState.dpiStages, count), checkHeader: true },
-          { packet: ProtocolCodec.commands.setActiveDpiStage(tx, nextState.activeDpiStageIndex + 1) },
+          { packet: ProtocolCodec.commands.setDpiStages(tx, targetId, nextState.dpiStages, count), checkHeader: true },
+          { packet: ProtocolCodec.commands.setActiveDpiStage(tx, targetId, nextState.activeDpiStageIndex + 1) },
         ];
       },
     },
@@ -1179,13 +1325,13 @@
       key: "dpiStages",
       kind: "direct",
       priority: 30,
-      plan({ pid, caps, nextState }) {
+      plan({ pid, caps, nextState, targetId }) {
         requireCapability(caps, "dpiStages", "dpiStages", pid);
         const tx = txForField(pid, "dpiStages");
         const count = nextState.dpiStages.length;
         return [
-          { packet: ProtocolCodec.commands.setDpiStages(tx, nextState.dpiStages, count), checkHeader: true },
-          { packet: ProtocolCodec.commands.setActiveDpiStage(tx, nextState.activeDpiStageIndex + 1) },
+          { packet: ProtocolCodec.commands.setDpiStages(tx, targetId, nextState.dpiStages, count), checkHeader: true },
+          { packet: ProtocolCodec.commands.setActiveDpiStage(tx, targetId, nextState.activeDpiStageIndex + 1) },
         ];
       },
     },
@@ -1194,10 +1340,10 @@
       key: "activeDpiStageIndex",
       kind: "direct",
       priority: 31,
-      plan({ pid, caps, nextState }) {
+      plan({ pid, caps, nextState, targetId }) {
         requireCapability(caps, "activeDpiStageIndex", "activeDpiStageIndex", pid);
         const tx = txForField(pid, "activeDpiStageIndex");
-        return [{ packet: ProtocolCodec.commands.setActiveDpiStage(tx, nextState.activeDpiStageIndex + 1) }];
+        return [{ packet: ProtocolCodec.commands.setActiveDpiStage(tx, targetId, nextState.activeDpiStageIndex + 1) }];
       },
     },
 
@@ -1205,10 +1351,10 @@
       key: "deviceIdleTime",
       kind: "direct",
       priority: 40,
-      plan({ pid, caps, nextState }) {
+      plan({ pid, caps, nextState, targetId }) {
         requireCapability(caps, "idle", "deviceIdleTime", pid);
         const tx = txForField(pid, "deviceIdleTime");
-        return [{ packet: ProtocolCodec.commands.setSleepTime(tx, nextState.deviceIdleTime) }];
+        return [{ packet: ProtocolCodec.commands.setSleepTime(tx, targetId, nextState.deviceIdleTime) }];
       },
     },
 
@@ -1216,10 +1362,10 @@
       key: "lod",
       kind: "direct",
       priority: 50,
-      plan({ pid, caps, nextState }) {
+      plan({ pid, caps, nextState, targetId }) {
         requireCapability(caps, "lod", "lod", pid);
         const tx = txForField(pid, "lod");
-        return [{ packet: ProtocolCodec.commands.setLod(tx, TRANSFORMERS.lodToRaw(nextState.lod)) }];
+        return [{ packet: ProtocolCodec.commands.setLod(tx, targetId, TRANSFORMERS.lodToRaw(nextState.lod)) }];
       },
     },
 
@@ -1227,10 +1373,10 @@
       key: "angleSnap",
       kind: "direct",
       priority: 51,
-      plan({ pid, caps, nextState }) {
+      plan({ pid, caps, nextState, targetId }) {
         requireCapability(caps, "angleSnap", "angleSnap", pid);
         const tx = txForField(pid, "angleSnap");
-        return [{ packet: ProtocolCodec.commands.setAngleSnap(tx, !!nextState.angleSnap) }];
+        return [{ packet: ProtocolCodec.commands.setAngleSnap(tx, targetId, !!nextState.angleSnap) }];
       },
     },
 
@@ -1238,10 +1384,10 @@
       key: "motionSync",
       kind: "direct",
       priority: 52,
-      plan({ pid, caps, nextState }) {
+      plan({ pid, caps, nextState, targetId }) {
         requireCapability(caps, "motionSync", "motionSync", pid);
         const tx = txForField(pid, "motionSync");
-        return [{ packet: ProtocolCodec.commands.setMotionSync(tx, !!nextState.motionSync) }];
+        return [{ packet: ProtocolCodec.commands.setMotionSync(tx, targetId, !!nextState.motionSync) }];
       },
     },
 
@@ -1249,21 +1395,32 @@
       key: "rippleControl",
       kind: "direct",
       priority: 53,
-      plan({ pid, caps, nextState }) {
+      plan({ pid, caps, nextState, targetId }) {
         requireCapability(caps, "rippleControl", "rippleControl", pid);
         const tx = txForField(pid, "rippleControl");
-        return [{ packet: ProtocolCodec.commands.setRippleControl(tx, !!nextState.rippleControl) }];
+        return [{ packet: ProtocolCodec.commands.setRippleControl(tx, targetId, !!nextState.rippleControl) }];
+      },
+    },
+
+    competitiveMode: {
+      key: "competitiveMode",
+      kind: "direct",
+      priority: 54,
+      plan({ pid, caps, nextState, targetId }) {
+        requireCapability(caps, "competitiveMode", "competitiveMode", pid);
+        const tx = txForField(pid, "competitiveMode");
+        return [{ packet: ProtocolCodec.commands.setCompetitiveMode(tx, targetId, !!nextState.competitiveMode) }];
       },
     },
 
     hyperMode: {
       key: "hyperMode",
       kind: "direct",
-      priority: 54,
-      plan({ pid, caps, nextState }) {
+      priority: 55,
+      plan({ pid, caps, nextState, targetId }) {
         requireCapability(caps, "hyperMode", "hyperMode", pid);
         const tx = txForField(pid, "hyperMode");
-        return [{ packet: ProtocolCodec.commands.setHyperMode(tx, !!nextState.hyperMode) }];
+        return [{ packet: ProtocolCodec.commands.setHyperMode(tx, targetId, !!nextState.hyperMode) }];
       },
     },
 
@@ -1271,10 +1428,10 @@
       key: "dpiXYOnOff",
       kind: "direct",
       priority: 55,
-      plan({ pid, caps, nextState }) {
+      plan({ pid, caps, nextState, targetId }) {
         requireCapability(caps, "dpiXYOnOff", "dpiXYOnOff", pid);
         const tx = txForField(pid, "dpiXYOnOff");
-        return [{ packet: ProtocolCodec.commands.setDpiXyOnOff(tx, !!nextState.dpiXYOnOff) }];
+        return [{ packet: ProtocolCodec.commands.setDpiXyOnOff(tx, targetId, !!nextState.dpiXYOnOff) }];
       },
     },
 
@@ -1282,10 +1439,10 @@
       key: "dpiIndicator",
       kind: "direct",
       priority: 56,
-      plan({ pid, caps, nextState }) {
+      plan({ pid, caps, nextState, targetId }) {
         requireCapability(caps, "dpiIndicator", "dpiIndicator", pid);
         const tx = txForField(pid, "dpiIndicator");
-        return [{ packet: ProtocolCodec.commands.setDpiIndicator(tx, !!nextState.dpiIndicator) }];
+        return [{ packet: ProtocolCodec.commands.setDpiIndicator(tx, targetId, !!nextState.dpiIndicator) }];
       },
     },
 
@@ -1293,10 +1450,10 @@
       key: "buttonCombine",
       kind: "direct",
       priority: 57,
-      plan({ pid, caps, nextState }) {
+      plan({ pid, caps, nextState, targetId }) {
         requireCapability(caps, "buttonCombine", "buttonCombine", pid);
         const tx = txForField(pid, "buttonCombine");
-        return [{ packet: ProtocolCodec.commands.setButtonCombine(tx, !!nextState.buttonCombine) }];
+        return [{ packet: ProtocolCodec.commands.setButtonCombine(tx, targetId, !!nextState.buttonCombine) }];
       },
     },
 
@@ -1304,10 +1461,10 @@
       key: "debounceTime",
       kind: "direct",
       priority: 58,
-      plan({ pid, caps, nextState }) {
+      plan({ pid, caps, nextState, targetId }) {
         requireCapability(caps, "debounceTime", "debounceTime", pid);
         const tx = txForField(pid, "debounceTime");
-        return [{ packet: ProtocolCodec.commands.setDebounceTime(tx, nextState.debounceTime) }];
+        return [{ packet: ProtocolCodec.commands.setDebounceTime(tx, targetId, nextState.debounceTime) }];
       },
     },
 
@@ -1315,11 +1472,11 @@
       key: "speedEnable",
       kind: "direct",
       priority: 59,
-      plan({ pid, caps, nextState }) {
+      plan({ pid, caps, nextState, targetId }) {
         requireCapability(caps, "speedEnable", "speedEnable", pid);
         const tx = txForField(pid, "speedEnable");
         return [{
-          packet: ProtocolCodec.commands.setSpeedEnable(tx, !!nextState.speedEnable, nextState.speedWindow ?? 0),
+          packet: ProtocolCodec.commands.setSpeedEnable(tx, targetId, !!nextState.speedEnable, nextState.speedWindow ?? 0),
         }];
       },
     },
@@ -1350,11 +1507,11 @@
       key: "dpiStageColors",
       kind: "direct",
       priority: 72,
-      plan({ pid, caps, nextState }) {
+      plan({ pid, caps, nextState, targetId }) {
         requireCapability(caps, "dpiStageColors", "dpiStageColors", pid);
         const tx = txForField(pid, "dpiStageColors");
         return [{
-          packet: ProtocolCodec.commands.setDpiStageColors(tx, TRANSFORMERS.dpiStageColorsToBytes(nextState.dpiStageColors)),
+          packet: ProtocolCodec.commands.setDpiStageColors(tx, targetId, TRANSFORMERS.dpiStageColorsToBytes(nextState.dpiStageColors)),
         }];
       },
     },
@@ -1386,6 +1543,7 @@
         "angleSnap",
         "motionSync",
         "rippleControl",
+        "competitiveMode",
         "hyperMode",
         "dpiXYOnOff",
         "dpiIndicator",
@@ -1485,6 +1643,9 @@
       if (Object.prototype.hasOwnProperty.call(patch, "rippleControl")) {
         next.rippleControl = normalizeBoolean(patch.rippleControl, next.rippleControl);
       }
+      if (Object.prototype.hasOwnProperty.call(patch, "competitiveMode")) {
+        next.competitiveMode = normalizeBoolean(patch.competitiveMode, next.competitiveMode);
+      }
       if (Object.prototype.hasOwnProperty.call(patch, "hyperMode")) {
         next.hyperMode = normalizeBoolean(patch.hyperMode, next.hyperMode);
       }
@@ -1536,6 +1697,7 @@
       if (has("angleSnap")) keys.push("angleSnap");
       if (has("motionSync")) keys.push("motionSync");
       if (has("rippleControl")) keys.push("rippleControl");
+      if (has("competitiveMode")) keys.push("competitiveMode");
       if (has("hyperMode")) keys.push("hyperMode");
       if (has("dpiXYOnOff")) keys.push("dpiXYOnOff");
       if (has("dpiIndicator")) keys.push("dpiIndicator");
@@ -1561,6 +1723,10 @@
       const nextState = this._buildNextState(prevState, patch);
       const keys = this._collectSpecKeys(patch);
       const sorted = this._topoSort(keys);
+      const targetId = normalizeProfileId(
+        nextState.profileId ?? prevState?.profileId,
+        CRDRAKO_PROFILE_ID_DEFAULT
+      );
 
       const commands = [];
       for (const key of sorted) {
@@ -1572,6 +1738,7 @@
           patch,
           prevState,
           nextState,
+          targetId,
         });
         if (Array.isArray(seq) && seq.length) commands.push(...seq);
       }
@@ -1730,7 +1897,7 @@
 
   function buildDefaultButtonMappings() {
     const out = [];
-    for (let i = 1; i <= 6; i++) {
+    for (let i = 1; i <= CRDRAKO_KEYMAP_BUTTON_COUNT; i++) {
       const label = DEFAULT_ACTION_LABEL_BY_BUTTON_ID[i];
       const action = KEYMAP_ACTIONS[label] || { funckey: 0x00, keycode: 0x0000 };
       out.push({
@@ -1743,13 +1910,15 @@
   }
 
   function parseButtonMappingResponse(response, fallback = null) {
-    const args = response?.arguments instanceof Uint8Array ? response.arguments : new Uint8Array();
-    if (args.length < 5) {
+    const raw = response?.raw instanceof Uint8Array ? response.raw : new Uint8Array();
+    const hi = clampInt(response?.hidIndex ?? 0, 0, 1);
+    if (raw.length < 12 - hi) {
       return normalizeButtonMappingEntry(fallback || { source: "Unknown", funckey: 0, keycode: 0 });
     }
-    const funckey = clampU8(args[3] ?? 0);
-    const payloadLen = clampInt(args[4] ?? 0, 0, 16);
-    const payload = Array.from(args.slice(5, 5 + payloadLen)).map((x) => clampU8(x));
+    const funckey = clampU8(raw[10 - hi] ?? 0);
+    const payloadLen = clampInt(raw[11 - hi] ?? 0, 0, 16);
+    const payloadStart = 12 - hi;
+    const payload = Array.from(raw.slice(payloadStart, payloadStart + payloadLen)).map((x) => clampU8(x));
     const keycode = decodeButtonPayload(funckey, payload);
     const label = FUNCKEY_KEYCODE_TO_LABEL.get(`${funckey}:${keycode}`) || `Unknown(${funckey},${keycode})`;
     return {
@@ -1820,8 +1989,9 @@
       return {
         pollingRates: [125, 250, 500, 1000, 2000, 4000, 8000],
         dpiSlotCount: CRDRAKO_MAX_DPI_STAGES,
-        maxDpi: 50000,
-        dpiStep: 1,
+        minDpi: CRDRAKO_MIN_DPI,
+        maxDpi: CRDRAKO_MAX_DPI,
+        dpiStep: CRDRAKO_DPI_STEP,
         battery: !!caps.battery,
         charging: !!caps.charging,
         deviceIdleTime: !!caps.idle,
@@ -1829,6 +1999,7 @@
         angleSnap: !!caps.angleSnap,
         motionSync: !!caps.motionSync,
         rippleControl: !!caps.rippleControl,
+        competitiveMode: !!caps.competitiveMode,
         hyperMode: !!caps.hyperMode,
         dpiXYOnOff: !!caps.dpiXYOnOff,
         dpiIndicator: !!caps.dpiIndicator,
@@ -1909,6 +2080,7 @@
           ? String(this.device.productName)
           : (PID_NAME[pid] || "CRDRAKO Mouse"),
         firmwareVersion: "0.0.0.0",
+        profileId: CRDRAKO_PROFILE_ID_DEFAULT,
         pollingHz: 1000,
         dpi: { x: 1600, y: 1600 },
         dpiStages: [
@@ -1926,6 +2098,7 @@
         angleSnap: false,
         motionSync: false,
         rippleControl: false,
+        competitiveMode: false,
         hyperMode: false,
         dpiXYOnOff: false,
         dpiIndicator: false,
@@ -1948,7 +2121,6 @@
           [0, 0, 255],
           [255, 255, 0],
           [255, 0, 255],
-          [0, 255, 255],
         ],
       };
       return cfg;
@@ -2213,7 +2385,7 @@
     async setButtonMappingBySelect(btnId, labelOrObj) {
       return this._opQueue.enqueue(async () => {
         await this._ensureOpen();
-        const b = clampInt(btnId, 1, 6);
+        const b = clampInt(btnId, 1, CRDRAKO_KEYMAP_BUTTON_COUNT);
         const sourceCode = DEFAULT_BUTTON_SOURCE_CODE_BY_BUTTON_ID[b];
         if (!Number.isFinite(sourceCode)) {
           throw new ProtocolError(`Btn${b} mapping source code is not defined`, "FEATURE_UNSUPPORTED", { btnId: b });
@@ -2243,15 +2415,16 @@
 
         const payload = encodeButtonPayload(action.funckey, action.keycode);
         const tx = txForField(this._pid(), "buttonMapping");
+        const targetId = normalizeProfileId(this._cfg?.profileId, CRDRAKO_PROFILE_ID_DEFAULT);
         await this._driver.sendAndWait(
-          ProtocolCodec.commands.setButtonMapping(tx, sourceCode, action.funckey, payload),
+          ProtocolCodec.commands.setButtonMapping(tx, targetId, sourceCode, action.funckey, payload),
           { checkHeader: false }
         );
 
         const next = Array.isArray(this._cfg?.buttonMappings)
-          ? this._cfg.buttonMappings.slice(0, 6)
+          ? this._cfg.buttonMappings.slice(0, CRDRAKO_KEYMAP_BUTTON_COUNT)
           : buildDefaultButtonMappings();
-        while (next.length < 6) {
+        while (next.length < CRDRAKO_KEYMAP_BUTTON_COUNT) {
           next.push({ source: "", funckey: 0x00, keycode: 0x0000 });
         }
         next[b - 1] = {
@@ -2303,23 +2476,29 @@
       };
       const bat = await this._safeQuery(ProtocolCodec.commands.getBatteryStatus(tx));
       if (bat?.arguments) {
-        out.batteryPercent = TRANSFORMERS.batteryPercentFromRaw(bat.arguments[0] ?? 0);
-        out.batteryIsCharging = !!clampU8(bat.arguments[1] ?? 0);
+        out.batteryIsCharging = !!clampU8(bat.arguments[0] ?? 0);
+        out.batteryPercent = TRANSFORMERS.batteryPercentFromRaw(bat.arguments[1] ?? 0);
+        debugCrdrako("parsedValue", {
+          feature: "battery",
+          charge: out.batteryIsCharging,
+          percent: out.batteryPercent,
+        });
       }
       return out;
     }
 
-    async _readButtonMappingsSnapshot({ strictStability = false } = {}) {
+    async _readButtonMappingsSnapshot({ strictStability = false, targetId = CRDRAKO_PROFILE_ID_DEFAULT } = {}) {
       void strictStability;
       const pid = this._ensureSupported();
       const tx = txForField(pid, "buttonMapping");
-      const out = Array.from({ length: 6 }, () => normalizeButtonMappingEntry({ source: "Unknown", funckey: 0, keycode: 0 }));
+      const profileId = normalizeProfileId(targetId, this._cfg?.profileId ?? CRDRAKO_PROFILE_ID_DEFAULT);
+      const out = Array.from({ length: CRDRAKO_KEYMAP_BUTTON_COUNT }, () => normalizeButtonMappingEntry({ source: "Unknown", funckey: 0, keycode: 0 }));
 
-      for (let btnId = 1; btnId <= 6; btnId++) {
+      for (let btnId = 1; btnId <= CRDRAKO_KEYMAP_BUTTON_COUNT; btnId++) {
         const sourceCode = DEFAULT_BUTTON_SOURCE_CODE_BY_BUTTON_ID[btnId];
         const fallback = normalizeButtonMappingEntry(this._cfg?.buttonMappings?.[btnId - 1], DEFAULT_ACTION_LABEL_BY_BUTTON_ID[btnId]);
         const res = await this._safeQuery(
-          ProtocolCodec.commands.getButtonMapping(tx, sourceCode, fallback.funckey, encodeButtonPayload(fallback.funckey, fallback.keycode)),
+          ProtocolCodec.commands.getButtonMapping(tx, profileId, sourceCode, fallback.funckey, encodeButtonPayload(fallback.funckey, fallback.keycode)),
           null,
           { checkHeader: false }
         );
@@ -2341,11 +2520,24 @@
       const fw = await this._safeQuery(ProtocolCodec.commands.getFirmwareVersion(tx), null, { checkHeader: false });
       if (fw?.arguments) updates.firmwareVersion = TRANSFORMERS.parseFirmwareVersion(fw);
 
-      const poll = await this._safeQuery(ProtocolCodec.commands.getPollingRate(tx), null, { checkHeader: false });
-      if (poll?.arguments) updates.pollingHz = TRANSFORMERS.pollingDecode(poll.arguments[1] ?? poll.arguments[0] ?? 0x01, this._cfg?.pollingHz ?? 1000);
+      let targetId = normalizeProfileId(this._cfg?.profileId, CRDRAKO_PROFILE_ID_DEFAULT);
+      const profile = await this._safeQuery(ProtocolCodec.commands.getProfileId(tx), null, { checkHeader: true });
+      if (profile?.raw) {
+        targetId = normalizeProfileId(profile.arguments?.[0] ?? targetId, targetId);
+        updates.profileId = targetId;
+      } else {
+        updates.profileId = targetId;
+      }
+
+      const poll = await this._safeQuery(ProtocolCodec.commands.getPollingRate(tx, targetId), null, { checkHeader: false });
+      if (poll?.raw) {
+        const rawPolling = ProtocolCodec.valueAt(poll, 0, 0x01);
+        updates.pollingHz = TRANSFORMERS.pollingDecode(rawPolling, this._cfg?.pollingHz ?? 1000);
+        debugCrdrako("parsedValue", { feature: "pollingHz", raw: rawPolling, value: updates.pollingHz });
+      }
 
       const dpiStagesRes = await this._safeQuery(
-        ProtocolCodec.commands.getDpiStages(tx, CRDRAKO_MAX_DPI_STAGES),
+        ProtocolCodec.commands.getDpiStages(tx, targetId, CRDRAKO_MAX_DPI_STAGES),
         null,
         { checkHeader: true }
       );
@@ -2353,12 +2545,13 @@
         const parsed = TRANSFORMERS.parseDpiStagesResponse(dpiStagesRes);
         if (parsed.dpiStages.length) {
           updates.dpiStages = parsed.dpiStages;
+          debugCrdrako("parsedValue", { feature: "dpiStages", count: parsed.stageCount, value: parsed.dpiStages });
         }
       }
 
-      const activeRes = await this._safeQuery(ProtocolCodec.commands.getActiveDpiStage(tx));
-      if (activeRes?.arguments) {
-        const oneBased = clampInt(activeRes.arguments[1] ?? 1, 1, CRDRAKO_MAX_DPI_STAGES);
+      const activeRes = await this._safeQuery(ProtocolCodec.commands.getActiveDpiStage(tx, targetId));
+      if (activeRes?.raw) {
+        const oneBased = clampInt(ProtocolCodec.valueAt(activeRes, 0, 1), 1, CRDRAKO_MAX_DPI_STAGES);
         const stageCount = Array.isArray(updates.dpiStages)
           ? updates.dpiStages.length
           : (Array.isArray(this._cfg?.dpiStages) ? this._cfg.dpiStages.length : 1);
@@ -2379,76 +2572,95 @@
       }
 
       if (caps.idle) {
-        const idleRes = await this._safeQuery(ProtocolCodec.commands.getSleepTime(tx));
-        if (idleRes?.arguments) {
+        const idleRes = await this._safeQuery(ProtocolCodec.commands.getSleepTime(tx, targetId));
+        if (idleRes?.raw) {
           updates.deviceIdleTime = TRANSFORMERS.normalizeIdleTime(
-            ((clampU8(idleRes.arguments[1]) << 8) | clampU8(idleRes.arguments[2])) & 0xffff
+            ((ProtocolCodec.valueAt(idleRes, 0, 0) << 8) | ProtocolCodec.valueAt(idleRes, 1, 0)) & 0xffff
           );
         }
       }
 
       if (caps.lod) {
-        const lodRes = await this._safeQuery(ProtocolCodec.commands.getLod(tx));
-        if (lodRes?.arguments) {
-          updates.lod = TRANSFORMERS.lodFromRaw(lodRes.arguments[1], this._cfg?.lod ?? 1);
+        const lodRes = await this._safeQuery(ProtocolCodec.commands.getLod(tx, targetId));
+        if (lodRes?.raw) {
+          const rawLod = ProtocolCodec.valueAt(lodRes, 0, 1);
+          updates.lod = TRANSFORMERS.lodFromRaw(rawLod, this._cfg?.lod ?? 1);
+          debugCrdrako("parsedValue", { feature: "lod", raw: rawLod, value: updates.lod });
         }
       }
 
       if (caps.angleSnap) {
-        const angle = await this._safeQuery(ProtocolCodec.commands.getAngleSnap(tx));
-        if (angle?.arguments) updates.angleSnap = !!clampU8(angle.arguments[1] ?? 0);
+        const angle = await this._safeQuery(ProtocolCodec.commands.getAngleSnap(tx, targetId));
+        if (angle?.raw) updates.angleSnap = !!ProtocolCodec.valueAt(angle, 0, 0);
       }
       if (caps.motionSync) {
-        const motion = await this._safeQuery(ProtocolCodec.commands.getMotionSync(tx));
-        if (motion?.arguments) updates.motionSync = !!clampU8(motion.arguments[1] ?? 0);
+        const motion = await this._safeQuery(ProtocolCodec.commands.getMotionSync(tx, targetId));
+        if (motion?.raw) {
+          updates.motionSync = !!ProtocolCodec.valueAt(motion, 0, 0);
+          debugCrdrako("parsedValue", { feature: "motionSync", value: updates.motionSync });
+        }
       }
       if (caps.rippleControl) {
-        const ripple = await this._safeQuery(ProtocolCodec.commands.getRippleControl(tx));
-        if (ripple?.arguments) updates.rippleControl = !!clampU8(ripple.arguments[1] ?? 0);
+        const ripple = await this._safeQuery(ProtocolCodec.commands.getRippleControl(tx, targetId));
+        if (ripple?.raw) {
+          updates.rippleControl = !!ProtocolCodec.valueAt(ripple, 0, 0);
+          debugCrdrako("parsedValue", { feature: "rippleControl", value: updates.rippleControl });
+        }
+      }
+      if (caps.competitiveMode) {
+        const competitive = await this._safeQuery(ProtocolCodec.commands.getCompetitiveMode(tx, targetId));
+        if (competitive?.raw) {
+          updates.competitiveMode = !!ProtocolCodec.valueAt(competitive, 0, 0);
+          debugCrdrako("parsedValue", { feature: "competitiveMode", value: updates.competitiveMode });
+        }
       }
       if (caps.hyperMode) {
-        const hyper = await this._safeQuery(ProtocolCodec.commands.getHyperMode(tx));
-        if (hyper?.arguments) updates.hyperMode = !!clampU8(hyper.arguments[1] ?? 0);
+        const hyper = await this._safeQuery(ProtocolCodec.commands.getHyperMode(tx, targetId));
+        if (hyper?.raw) updates.hyperMode = !!ProtocolCodec.valueAt(hyper, 0, 0);
       }
       if (caps.dpiXYOnOff) {
-        const dpixy = await this._safeQuery(ProtocolCodec.commands.getDpiXyOnOff(tx));
-        if (dpixy?.arguments) updates.dpiXYOnOff = !!clampU8(dpixy.arguments[1] ?? 0);
+        const dpixy = await this._safeQuery(ProtocolCodec.commands.getDpiXyOnOff(tx, targetId));
+        if (dpixy?.raw) updates.dpiXYOnOff = !!ProtocolCodec.valueAt(dpixy, 0, 0);
       }
       if (caps.dpiIndicator) {
-        const indicator = await this._safeQuery(ProtocolCodec.commands.getDpiIndicator(tx));
-        if (indicator?.arguments) updates.dpiIndicator = !!clampU8(indicator.arguments[1] ?? 0);
+        const indicator = await this._safeQuery(ProtocolCodec.commands.getDpiIndicator(tx, targetId));
+        if (indicator?.raw) updates.dpiIndicator = !!ProtocolCodec.valueAt(indicator, 0, 0);
       }
       if (caps.buttonCombine) {
-        const combine = await this._safeQuery(ProtocolCodec.commands.getButtonCombine(tx));
-        if (combine?.arguments) updates.buttonCombine = !!clampU8(combine.arguments[1] ?? 0);
+        const combine = await this._safeQuery(ProtocolCodec.commands.getButtonCombine(tx, targetId));
+        if (combine?.raw) updates.buttonCombine = !!ProtocolCodec.valueAt(combine, 0, 0);
       }
       if (caps.debounceTime) {
-        const debounce = await this._safeQuery(ProtocolCodec.commands.getDebounceTime(tx));
-        if (debounce?.arguments) {
-          updates.debounceTime = TRANSFORMERS.normalizeDebounceTime(debounce.arguments[1] ?? 8);
+        const debounce = await this._safeQuery(ProtocolCodec.commands.getDebounceTime(tx, targetId));
+        if (debounce?.raw) {
+          const rawDebounce = ProtocolCodec.valueAt(debounce, 0, 8);
+          updates.debounceTime = TRANSFORMERS.normalizeDebounceTime(rawDebounce);
+          debugCrdrako("parsedValue", { feature: "debounceTime", raw: rawDebounce, value: updates.debounceTime });
         }
       }
       if (caps.speedEnable) {
-        const speed = await this._safeQuery(ProtocolCodec.commands.getSpeedEnable(tx));
-        if (speed?.arguments) {
-          updates.speedEnable = !!clampU8(speed.arguments[1] ?? 0);
-          updates.speedWindow = TRANSFORMERS.normalizeSpeedWindow(speed.arguments[2] ?? 0);
+        const speed = await this._safeQuery(ProtocolCodec.commands.getSpeedEnable(tx, targetId));
+        if (speed?.raw) {
+          updates.speedEnable = !!ProtocolCodec.valueAt(speed, 0, 0);
+          updates.speedWindow = TRANSFORMERS.normalizeSpeedWindow(ProtocolCodec.valueAt(speed, 1, 0));
         }
       }
       if (caps.lightness) {
-        const lightness = await this._safeQuery(ProtocolCodec.commands.getLightness(tx));
+        const lightnessTx = txForField(pid, "lightness");
+        const lightness = await this._safeQuery(ProtocolCodec.commands.getLightness(lightnessTx));
         if (lightness?.arguments) updates.lightness = TRANSFORMERS.normalizeLightness(lightness.arguments[2] ?? 100);
       }
       if (caps.lightingEffect) {
-        const effect = await this._safeQuery(ProtocolCodec.commands.getLightEffect(tx, 0, 8));
+        const lightingTx = txForField(pid, "lightingEffect");
+        const effect = await this._safeQuery(ProtocolCodec.commands.getLightEffect(lightingTx, 0, 8));
         if (effect?.arguments) updates.lightingEffect = TRANSFORMERS.parseLightingEffectResponse(effect);
       }
       if (caps.dpiStageColors) {
-        const colors = await this._safeQuery(ProtocolCodec.commands.getDpiStageColors(tx));
+        const colors = await this._safeQuery(ProtocolCodec.commands.getDpiStageColors(tx, targetId));
         if (colors?.arguments) updates.dpiStageColors = TRANSFORMERS.parseDpiStageColorsResponse(colors);
       }
       if (caps.keyMapping) {
-        const mappings = await this._readButtonMappingsSnapshot({ strictStability: !!strictButtonMappingRead });
+        const mappings = await this._readButtonMappingsSnapshot({ strictStability: !!strictButtonMappingRead, targetId });
         if (Array.isArray(mappings) && mappings.length) updates.buttonMappings = mappings;
       }
 
@@ -2468,17 +2680,18 @@
     : (typeof globalThis !== "undefined" ? globalThis : global);
   const ProtocolApi = (root.ProtocolApi = root.ProtocolApi || {});
 
-  ProtocolApi.RAZER_HID = {
+  ProtocolApi.CRDRAKO_HID = {
     vendorId: CRDRAKO_VENDOR_ID,
     productIds: SUPPORTED_PIDS.slice(0),
-    defaultFilters: [{
+    defaultFilters: SUPPORTED_PIDS.map((productId) => ({
       vendorId: CRDRAKO_VENDOR_ID,
-      productId: CRDRAKO_PRODUCT_ID_006B,
-    }],
+      productId,
+    })),
     isSupportedPid(productId) {
       return SUPPORTED_PID_SET.has(Number(productId));
     },
   };
+  ProtocolApi.RAZER_HID = ProtocolApi.CRDRAKO_HID;
 
   ProtocolApi.resolveMouseDisplayName = function resolveMouseDisplayName(vendorId, productId, fallbackName) {
     const vid = Number(vendorId) & 0xffff;
@@ -2508,9 +2721,10 @@
   };
 
   if (!ProtocolApi.MOUSE_HID) {
-    ProtocolApi.MOUSE_HID = ProtocolApi.RAZER_HID;
+    ProtocolApi.MOUSE_HID = ProtocolApi.CRDRAKO_HID;
   }
 
   ProtocolApi.MouseMouseHidApi = MouseMouseHidApi;
+  ProtocolApi.CrdrakoHidApi = MouseMouseHidApi;
   ProtocolApi.RazerHidApi = MouseMouseHidApi;
 })();
