@@ -924,6 +924,8 @@ const LOGITECH_DPI_STEP_SEGMENTS = Object.freeze([
     rippleControl: Object.freeze({ regions: Object.freeze(["dual-right"]), requiresFeatures: Object.freeze(["hasRippleControl"]), requiresCapabilities: Object.freeze([]) }),
     secondarySurfaceToggle: Object.freeze({ regions: Object.freeze(["dual-right"]), requiresFeatures: Object.freeze(["hasSecondarySurfaceToggle"]), requiresCapabilities: Object.freeze([]) }),
     keyScanningRate: Object.freeze({ regions: Object.freeze(["dual-right"]), requiresFeatures: Object.freeze(["hasKeyScanRate"]), requiresCapabilities: Object.freeze([]) }),
+    speedClickLeft: Object.freeze({ regions: Object.freeze(["dual-right"]), requiresFeatures: Object.freeze(["hasSpeedClick"]), requiresCapabilities: Object.freeze(["speedEnable"]) }),
+    speedClickRight: Object.freeze({ regions: Object.freeze(["dual-right"]), requiresFeatures: Object.freeze(["hasSpeedClick"]), requiresCapabilities: Object.freeze(["speedEnable"]) }),
     surfaceModePrimary: Object.freeze({ regions: Object.freeze(["dual-right"]), requiresFeatures: Object.freeze(["hasPrimarySurfaceToggle"]), requiresCapabilities: Object.freeze([]) }),
     primaryLedFeature: Object.freeze({ regions: Object.freeze(["dual-right"]), requiresFeatures: Object.freeze(["hasPrimaryLedFeature"]), requiresCapabilities: Object.freeze([]) }),
     dpiLightEffect: Object.freeze({ regions: Object.freeze(["dual-right"]), requiresFeatures: Object.freeze(["hasDpiLightCycle"]), requiresCapabilities: Object.freeze([]) }),

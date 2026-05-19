@@ -850,13 +850,13 @@
         });
       },
 
-      setSpeedEnable(deviceId = CRDRAKO_DEVICE_ID_DEFAULT, targetId = CRDRAKO_PROFILE_ID_DEFAULT, enabled = false, speedWindow = 0) {
+      setSpeedEnable(deviceId = CRDRAKO_DEVICE_ID_DEFAULT, targetId = CRDRAKO_PROFILE_ID_DEFAULT, leftEnabled = false, rightEnabled = false) {
         return ProtocolCodec.encodeCrdrakoReport({
           deviceId,
           commandClass: 0x00,
           commandId: 0x1a,
           dataSize: 0x03,
-          arguments: [normalizeProfileId(targetId), enabled ? 0x01 : 0x00, clampU8(speedWindow)],
+          arguments: [normalizeProfileId(targetId), leftEnabled ? 0x01 : 0x00, rightEnabled ? 0x01 : 0x00],
         });
       },
 
@@ -1173,7 +1173,7 @@
     },
 
     normalizeSpeedWindow(v) {
-      return clampInt(v, 0, 255);
+      return normalizeBoolean(v, false);
     },
 
     normalizeLightness(v) {
@@ -1476,7 +1476,7 @@
         requireCapability(caps, "speedEnable", "speedEnable", pid);
         const tx = txForField(pid, "speedEnable");
         return [{
-          packet: ProtocolCodec.commands.setSpeedEnable(tx, targetId, !!nextState.speedEnable, nextState.speedWindow ?? 0),
+          packet: ProtocolCodec.commands.setSpeedEnable(tx, targetId, !!nextState.speedEnable, !!nextState.speedWindow),
         }];
       },
     },
@@ -2766,7 +2766,7 @@
         const speed = await this._safeQuery(ProtocolCodec.commands.getSpeedEnable(tx, targetId));
         if (speed?.raw) {
           updates.speedEnable = !!ProtocolCodec.valueAt(speed, 0, 0);
-          updates.speedWindow = TRANSFORMERS.normalizeSpeedWindow(ProtocolCodec.valueAt(speed, 1, 0));
+          updates.speedWindow = !!ProtocolCodec.valueAt(speed, 1, 0);
         }
       }
       if (caps.lightness) {

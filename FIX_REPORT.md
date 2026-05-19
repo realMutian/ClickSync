@@ -301,3 +301,50 @@ Not changed in this round:
 - CRDRAKO protocol `lightingEffect` / `lightness` code.
 - DPI read/set, polling, LOD, debounce, MotionSync, Ripple, competitive mode, battery, button mapping, keyboard/media key mapping, preview image, and device recognition.
 - Other mouse models, keyboard features, UI/CSS styles, image assets, and `crdrako-official-js/`.
+
+## 13. CRDRAKO Feature: SpeedClick / SPDT Quick Trigger
+
+Date: 2026-05-19
+
+Changed files:
+
+- `src/protocols/protocol_api_crdrkao.js`
+- `src/refactor/refactor.profiles.js`
+- `src/refactor/refactor.core.js`
+- `src/refactor/refactor.ui.js`
+- `src/core/app.js`
+- `index.html`
+
+What was added:
+
+- Added CRDRAKO-only SpeedClick / SPDT quick trigger controls for left and right mouse buttons.
+- Left SpeedClick maps to the existing protocol field `speedEnable`.
+- Right SpeedClick maps to the existing internal field `speedWindow`, now treated as a boolean right-button SpeedClick state.
+- The get command remains `[2]=2, [3]=3, [4]=0, [5]=0x9a, [6]=profile`.
+- The set command remains `[2]=2, [3]=3, [4]=0, [5]=0x1a, [6]=profile, [7]=left, [8]=right`.
+- Readback parses left from `response[8 - hidIndex]` and right from `response[9 - hidIndex]`.
+- Added profile/core/UI registry entries gated by CRDRAKO `hasSpeedClick` and protocol `speedEnable` capability.
+- Added app readback sync and `enqueueDevicePatch` write binding for `speedClickLeft` and `speedClickRight`.
+
+Verification:
+
+- Passed `node --check src/protocols/protocol_api_crdrkao.js`.
+- Passed `node --check src/refactor/refactor.profiles.js`.
+- Passed `node --check src/refactor/refactor.core.js`.
+- Passed `node --check src/refactor/refactor.ui.js`.
+- Passed `node --check src/core/app.js`.
+
+Manual real-device checks:
+
+1. Open the CRDRAKO settings page and confirm the SpeedClick controls are visible only for CRDRAKO.
+2. Confirm the left and right SpeedClick switches read the current device state independently.
+3. Toggle left SpeedClick, write, then read back and confirm only left changes.
+4. Toggle right SpeedClick, write, then read back and confirm only right changes.
+5. Toggle both switches, refresh/reconnect, and confirm both states persist.
+6. Confirm DPI, polling, LOD, debounce, MotionSync, competitive mode, battery, button mapping, keyboard/media mapping, preview image, and device recognition still behave as before.
+
+Not changed in this round:
+
+- `src/core/device_runtime.js`.
+- CSS/UI style files, image resources, `crdrako-official-js/`, AGENTS.md, and PROJECT_CONTEXT.md.
+- DPI read/set, DPI lighting removal state, polling, LOD, debounce, MotionSync, competitive mode, battery, key mapping, keyboard/media key mapping, preview image, device recognition, other mouse models, and macro support.

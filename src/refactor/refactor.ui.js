@@ -781,6 +781,12 @@
     keyScanningRate: Object.freeze([
       Object.freeze({ region: "dual-right", selector: '[data-adv-region="dual-right"] [data-adv-item="keyScanningRate"][data-adv-control="cycle"]', visibleDisplay: "block" }),
     ]),
+    speedClickLeft: Object.freeze([
+      Object.freeze({ region: "dual-right", selector: '[data-adv-region="dual-right"] [data-adv-item="speedClickLeft"][data-adv-control="toggle"]', visibleDisplay: "block" }),
+    ]),
+    speedClickRight: Object.freeze([
+      Object.freeze({ region: "dual-right", selector: '[data-adv-region="dual-right"] [data-adv-item="speedClickRight"][data-adv-control="toggle"]', visibleDisplay: "block" }),
+    ]),
     surfaceModePrimary: Object.freeze([
       Object.freeze({ region: "dual-right", selector: '[data-adv-region="dual-right"] [data-adv-item="surfaceModePrimary"][data-adv-control="toggle"]' }),
     ]),

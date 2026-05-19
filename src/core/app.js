@@ -8691,6 +8691,20 @@ function openDrawer(btn) {
     enqueueDevicePatch({ rippleControl: !!rippleControlToggle.checked });
   });
 
+  const speedClickLeftToggle = getAdvancedToggleInput("speedClickLeft", { region: ADV_REGION_DUAL_RIGHT });
+  if (speedClickLeftToggle) speedClickLeftToggle.addEventListener("change", () => {
+    if (!hasFeature("hasSpeedClick")) return;
+    if (!__capabilityAllowsFeature("speedEnable")) return;
+    enqueueDevicePatch({ speedClickLeft: !!speedClickLeftToggle.checked });
+  });
+
+  const speedClickRightToggle = getAdvancedToggleInput("speedClickRight", { region: ADV_REGION_DUAL_RIGHT });
+  if (speedClickRightToggle) speedClickRightToggle.addEventListener("change", () => {
+    if (!hasFeature("hasSpeedClick")) return;
+    if (!__capabilityAllowsFeature("speedEnable")) return;
+    enqueueDevicePatch({ speedClickRight: !!speedClickRightToggle.checked });
+  });
+
   const secondarySurfaceToggle = getAdvancedToggleInput("secondarySurfaceToggle", { region: ADV_REGION_DUAL_RIGHT });
   if (secondarySurfaceToggle) {
     secondarySurfaceToggle.addEventListener("change", () => {
@@ -9160,6 +9174,16 @@ function openDrawer(btn) {
     const rippleControl = readMerged("rippleControl");
     if (rippleControl != null) {
       setCb(getAdvancedToggleInput("rippleControl", { region: ADV_REGION_DUAL_RIGHT }), rippleControl);
+    }
+
+    const speedClickLeft = readMerged("speedClickLeft");
+    if (speedClickLeft != null) {
+      setCb(getAdvancedToggleInput("speedClickLeft", { region: ADV_REGION_DUAL_RIGHT }), speedClickLeft);
+    }
+
+    const speedClickRight = readMerged("speedClickRight");
+    if (speedClickRight != null) {
+      setCb(getAdvancedToggleInput("speedClickRight", { region: ADV_REGION_DUAL_RIGHT }), speedClickRight);
     }
 
     const secondarySurface = readMerged("surfaceModeSecondary");
