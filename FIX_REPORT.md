@@ -184,3 +184,87 @@ Not changed in this round:
 - Device registration and `src/core/device_runtime.js`.
 - DPI, polling, LOD, debounce, MotionSync, Ripple, and button mapping logic.
 - Other mouse models, keyboard logic, macro support, UI styles, and `crdrako-official-js/`.
+
+## 10. CRDRAKO Fix Round 3: Button Mapping and Preview Image
+
+Date: 2026-05-19
+
+Changed files:
+
+- `src/protocols/protocol_api_crdrkao.js`
+- `src/refactor/refactor.profiles.js`
+- `src/core/app.js`
+- `assets/images/CRDRAKO_KO_ONE.png`
+
+What was fixed:
+
+- CRDRAKO button source order now follows official `KeyBindingSeq=01;04;05;02;03`:
+  - UI 1 -> left button / source `0x01`.
+  - UI 2 -> back button / source `0x04`.
+  - UI 3 -> forward button / source `0x05`.
+  - UI 4 -> right button / source `0x02`.
+  - UI 5 -> middle button / source `0x03`.
+- CRDRAKO mouse-button action encoding now uses official `ButtonCode=1` plus the mouse key payload for left, right, middle, back, forward, wheel up, wheel down, and DPI Loop Up.
+- CRDRAKO `DPI Loop` now uses official `DPI=7` plus `DPIStageCycleUp=6`.
+- CRDRAKO disable mapping now uses official `OFF=0`.
+- CRDRAKO profile now points the keymap preview to `./assets/images/CRDRAKO_KO_ONE.png`.
+- The keymap UI can read profile-specific default labels via `adapter.ui.keymap.defaultLabels`. Devices without this profile field still use the previous global defaults.
+
+Verification:
+
+- Passed `node --check src/protocols/protocol_api_crdrkao.js`.
+- Passed `node --check src/refactor/refactor.profiles.js`.
+- Passed `node --check src/core/app.js`.
+
+Manual real-device checks:
+
+1. Open the CRDRAKO keymap page and confirm the preview image is the KO-ONE image.
+2. Confirm the five UI points correspond to left, back, forward, right, and middle in that order.
+3. Read existing button mappings and confirm the labels match the physical buttons.
+4. Change back, forward, right, and middle to supported mouse actions, write them, then read back to confirm they persist.
+5. Confirm UI 1 / left button is still protected and cannot be accidentally reset or disabled.
+6. Confirm `DPI Loop`, wheel up/down, and disable write/readback use the expected labels after readback.
+
+Not changed in this round:
+
+- Device registration and `src/core/device_runtime.js`.
+- DPI, polling, LOD, debounce, MotionSync, Ripple, competitive mode, and battery logic.
+- Other mouse models, keyboard logic, macro support, UI styles, and `crdrako-official-js/`.
+
+## 11. CRDRAKO Fix Round 4: Keyboard/Media Key Mapping and Bubble Overlap
+
+Date: 2026-05-19
+
+Changed files:
+
+- `src/protocols/protocol_api_crdrkao.js`
+- `src/refactor/refactor.profiles.js`
+
+What was fixed:
+
+- CRDRAKO keyboard actions now use the official `KeyboardCode=4` action type.
+- Keyboard actions keep the project public representation `keycode=(modifier << 8) | hidUsage`, and the CRDRAKO adapter converts it to the official two-byte payload `[modifier, hidUsage]`.
+- CRDRAKO media/system actions now use the official `ConsumerKeys=5` action type.
+- Media actions keep `keycode` as the Consumer usage and the CRDRAKO adapter converts it to `[usageHi, usageLo]`.
+- Added official-evidence media actions: Volume Up, Volume Down, Mute, Play/Pause, Next Track, Previous Track, Stop, Calculator, This PC, Browser, Mail, Media Player, WWW Home, WWW Refresh, Lighting Up, and Lighting Down.
+- The middle-button keymap bubble now opens to the left and is slightly lower, avoiding overlap with the right-button bubble on the CRDRAKO KO-ONE preview.
+
+Verification:
+
+- Passed `node --check src/protocols/protocol_api_crdrkao.js`.
+- Passed `node --check src/refactor/refactor.profiles.js`.
+
+Manual real-device checks:
+
+1. Set CRDRAKO back/forward/right/middle to basic keyboard keys such as `A`, `Enter`, and `F5`; write and read back.
+2. Set a key to modifier or shortcut actions such as `Left Ctrl`, `Copy Ctrl + C`, and `Switch Window Alt + Tab`; write and read back.
+3. Set a key to media actions such as Volume Up, Volume Down, Mute, Play/Pause, Next Track, Previous Track, and Stop; write and read back.
+4. Confirm media actions also trigger the expected system behavior.
+5. Confirm mouse-button mappings, Disable, DPI Loop, and left-button protection still behave as before.
+6. Open the CRDRAKO keymap page and confirm the right-button and middle-button labels no longer overlap.
+
+Not changed in this round:
+
+- `src/core/app.js`, `src/refactor/refactor.core.js`, and `src/core/device_runtime.js`.
+- DPI, polling, LOD, debounce, MotionSync, Ripple, competitive mode, battery, device recognition, preview image assets, and mouse-button-to-mouse-button mapping logic.
+- Other mouse models, keyboard feature implementation, macro support, UI/CSS styles, and `crdrako-official-js/`.

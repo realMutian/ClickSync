@@ -1750,20 +1750,56 @@
   // ============================================================
   const DEFAULT_BUTTON_SOURCE_CODE_BY_BUTTON_ID = Object.freeze({
     1: 0x01,
-    2: 0x02,
-    3: 0x03,
-    4: 0x05,
-    5: 0x04,
-    6: 0x60,
+    2: 0x04,
+    3: 0x05,
+    4: 0x02,
+    5: 0x03,
   });
 
   const DEFAULT_ACTION_LABEL_BY_BUTTON_ID = Object.freeze({
     1: "Left Click",
-    2: "Right Click",
-    3: "Middle Click",
-    4: "Forward",
-    5: "Back",
-    6: "DPI Loop",
+    2: "Back",
+    3: "Forward",
+    4: "Right Click",
+    5: "Middle Click",
+  });
+
+  const CRDRAKO_KEYMAP_ACTION_TYPE = Object.freeze({
+    OFF: 0x00,
+    BUTTON_CODE: 0x01,
+    KEYBOARD_CODE: 0x04,
+    CONSUMER_KEYS: 0x05,
+    DPI: 0x07,
+  });
+
+  const CRDRAKO_KEYBOARD_MODIFIER = Object.freeze({
+    LEFT_CTRL: 0x01,
+    LEFT_SHIFT: 0x02,
+    LEFT_ALT: 0x04,
+    LEFT_WIN: 0x08,
+    RIGHT_CTRL: 0x10,
+    RIGHT_SHIFT: 0x20,
+    RIGHT_ALT: 0x40,
+    RIGHT_WIN: 0x80,
+  });
+
+  const CRDRAKO_CONSUMER_USAGE = Object.freeze({
+    VOLUME_UP: 0x00e9,
+    VOLUME_DOWN: 0x00ea,
+    MUTE: 0x00e2,
+    PLAY_PAUSE: 0x00cd,
+    NEXT_TRACK: 0x00b5,
+    PREVIOUS_TRACK: 0x00b6,
+    STOP: 0x00b7,
+    CALCULATOR: 0x0192,
+    THIS_PC: 0x0194,
+    BROWSER: 0x0196,
+    MAIL: 0x018a,
+    MEDIA_PLAYER: 0x0183,
+    WWW_HOME: 0x0223,
+    WWW_REFRESH: 0x0227,
+    LIGHTING_UP: 0x006f,
+    LIGHTING_DOWN: 0x0070,
   });
 
   const KEYMAP_ACTIONS = (() => {
@@ -1777,34 +1813,100 @@
       };
     };
 
-    add("Left Click", "mouse", 0x01, 0x0000);
-    add("Right Click", "mouse", 0x02, 0x0000);
-    add("Middle Click", "mouse", 0x04, 0x0000);
-    add("Forward", "mouse", 0x08, 0x0000);
-    add("Back", "mouse", 0x10, 0x0000);
-    add("DPI Loop", "mouse", 0x20, 0x0005);
-    add("Disable", "mouse", 0x07, 0x0000);
-    add("Double Click", "mouse", 0x01, 0x0006);
-    add("Wheel Up", "mouse", 0x01, 0x0009);
-    add("Wheel Down", "mouse", 0x01, 0x000a);
+    const addKeyboardUsage = (label, usage) => {
+      add(label, "keyboard", CRDRAKO_KEYMAP_ACTION_TYPE.KEYBOARD_CODE, clampU8(usage));
+    };
+    const addKeyboardModifier = (label, modifier) => {
+      add(label, "keyboard", CRDRAKO_KEYMAP_ACTION_TYPE.KEYBOARD_CODE, (clampU8(modifier) << 8) & 0xffff);
+    };
+    const addKeyboardChord = (label, modifier, usage) => {
+      add(label, "keyboard", CRDRAKO_KEYMAP_ACTION_TYPE.KEYBOARD_CODE, ((clampU8(modifier) << 8) | clampU8(usage)) & 0xffff);
+    };
+    const addConsumer = (label, usage) => {
+      add(label, "system", CRDRAKO_KEYMAP_ACTION_TYPE.CONSUMER_KEYS, clampInt(usage, 0, 0xffff));
+    };
+
+    add("Disable", "mouse", CRDRAKO_KEYMAP_ACTION_TYPE.OFF, 0x0000);
+    add("Left Click", "mouse", CRDRAKO_KEYMAP_ACTION_TYPE.BUTTON_CODE, 0x0001);
+    add("Right Click", "mouse", CRDRAKO_KEYMAP_ACTION_TYPE.BUTTON_CODE, 0x0002);
+    add("Middle Click", "mouse", CRDRAKO_KEYMAP_ACTION_TYPE.BUTTON_CODE, 0x0003);
+    add("Back", "mouse", CRDRAKO_KEYMAP_ACTION_TYPE.BUTTON_CODE, 0x0004);
+    add("Forward", "mouse", CRDRAKO_KEYMAP_ACTION_TYPE.BUTTON_CODE, 0x0005);
+    add("Wheel Up", "mouse", CRDRAKO_KEYMAP_ACTION_TYPE.BUTTON_CODE, 0x0010);
+    add("Wheel Down", "mouse", CRDRAKO_KEYMAP_ACTION_TYPE.BUTTON_CODE, 0x0011);
+    add("DPI Loop Up", "mouse", CRDRAKO_KEYMAP_ACTION_TYPE.BUTTON_CODE, 0x0014);
+    add("DPI Loop", "mouse", CRDRAKO_KEYMAP_ACTION_TYPE.DPI, 0x0006);
 
     for (let i = 0; i < 26; i++) {
-      add(String.fromCharCode(65 + i), "keyboard", 0x02, 0x0004 + i);
+      addKeyboardUsage(String.fromCharCode(65 + i), 0x04 + i);
     }
     const digits = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0"];
     for (let i = 0; i < digits.length; i++) {
-      add(digits[i], "keyboard", 0x02, 0x001e + i);
+      addKeyboardUsage(digits[i], 0x1e + i);
     }
     for (let i = 1; i <= 12; i++) {
-      add(`F${i}`, "keyboard", 0x02, 0x0039 + i);
+      addKeyboardUsage(`F${i}`, 0x39 + i);
     }
 
-    add("Volume Up", "system", 0x40, 0x0000);
-    add("Volume Down", "system", 0x40, 0x0001);
-    add("Mute", "system", 0x40, 0x0002);
-    add("Play/Pause", "system", 0x40, 0x0004);
-    add("Next Track", "system", 0x40, 0x0005);
-    add("Previous Track", "system", 0x40, 0x0006);
+    [
+      ["Enter", 0x28], ["Esc", 0x29], ["Backspace", 0x2a], ["Tab", 0x2b], ["Space", 0x2c],
+      ["- _", 0x2d], ["= +", 0x2e], ["[ {", 0x2f], ["] }", 0x30], ["\\ |", 0x31],
+      ["; :", 0x33], ["' \"", 0x34], ["` ~", 0x35], [", <", 0x36], [". >", 0x37], ["/ ?", 0x38],
+      ["Caps Lock", 0x39], ["Print Screen", 0x46], ["Scroll Lock", 0x47], ["Pause", 0x48],
+      ["Insert", 0x49], ["Home", 0x4a], ["Page Up", 0x4b], ["Delete", 0x4c], ["End", 0x4d],
+      ["Page Down", 0x4e], ["Right Arrow", 0x4f], ["Left Arrow", 0x50], ["Down Arrow", 0x51],
+      ["Up Arrow", 0x52], ["Num Lock", 0x53], ["Numpad /", 0x54], ["Numpad *", 0x55],
+      ["Numpad -", 0x56], ["Numpad +", 0x57], ["Numpad Enter", 0x58], ["Numpad 1", 0x59],
+      ["Numpad 2", 0x5a], ["Numpad 3", 0x5b], ["Numpad 4", 0x5c], ["Numpad 5", 0x5d],
+      ["Numpad 6", 0x5e], ["Numpad 7", 0x5f], ["Numpad 8", 0x60], ["Numpad 9", 0x61],
+      ["Numpad 0", 0x62], ["Numpad .", 0x63],
+    ].forEach(([label, usage]) => addKeyboardUsage(label, usage));
+
+    addKeyboardModifier("Left Ctrl", CRDRAKO_KEYBOARD_MODIFIER.LEFT_CTRL);
+    addKeyboardModifier("Left Shift", CRDRAKO_KEYBOARD_MODIFIER.LEFT_SHIFT);
+    addKeyboardModifier("Left Alt", CRDRAKO_KEYBOARD_MODIFIER.LEFT_ALT);
+    addKeyboardModifier("Left Win", CRDRAKO_KEYBOARD_MODIFIER.LEFT_WIN);
+    addKeyboardModifier("Right Ctrl", CRDRAKO_KEYBOARD_MODIFIER.RIGHT_CTRL);
+    addKeyboardModifier("Right Shift", CRDRAKO_KEYBOARD_MODIFIER.RIGHT_SHIFT);
+    addKeyboardModifier("Right Alt", CRDRAKO_KEYBOARD_MODIFIER.RIGHT_ALT);
+    addKeyboardModifier("Right Win", CRDRAKO_KEYBOARD_MODIFIER.RIGHT_WIN);
+
+    addKeyboardChord("Copy Ctrl + C", CRDRAKO_KEYBOARD_MODIFIER.LEFT_CTRL, 0x06);
+    addKeyboardChord("Paste Ctrl + V", CRDRAKO_KEYBOARD_MODIFIER.LEFT_CTRL, 0x19);
+    addKeyboardChord("Cut Ctrl + X", CRDRAKO_KEYBOARD_MODIFIER.LEFT_CTRL, 0x1b);
+    addKeyboardChord("Undo Ctrl + Z", CRDRAKO_KEYBOARD_MODIFIER.LEFT_CTRL, 0x1d);
+    addKeyboardChord("Redo Ctrl + Y", CRDRAKO_KEYBOARD_MODIFIER.LEFT_CTRL, 0x1c);
+    addKeyboardChord("Select All Ctrl + A", CRDRAKO_KEYBOARD_MODIFIER.LEFT_CTRL, 0x04);
+    addKeyboardChord("Save Ctrl + S", CRDRAKO_KEYBOARD_MODIFIER.LEFT_CTRL, 0x16);
+    addKeyboardChord("Find Ctrl + F", CRDRAKO_KEYBOARD_MODIFIER.LEFT_CTRL, 0x09);
+    addKeyboardChord("New Ctrl + N", CRDRAKO_KEYBOARD_MODIFIER.LEFT_CTRL, 0x11);
+    addKeyboardChord("Print Ctrl + P", CRDRAKO_KEYBOARD_MODIFIER.LEFT_CTRL, 0x13);
+    addKeyboardChord("Switch Window Alt + Tab", CRDRAKO_KEYBOARD_MODIFIER.LEFT_ALT, 0x2b);
+    addKeyboardChord("Close Window Alt + F4", CRDRAKO_KEYBOARD_MODIFIER.LEFT_ALT, 0x3d);
+    addKeyboardChord("Show Desktop Win + D", CRDRAKO_KEYBOARD_MODIFIER.LEFT_WIN, 0x07);
+    addKeyboardChord("File Explorer Win + E", CRDRAKO_KEYBOARD_MODIFIER.LEFT_WIN, 0x08);
+    addKeyboardChord("Lock Computer Win + L", CRDRAKO_KEYBOARD_MODIFIER.LEFT_WIN, 0x0f);
+    addKeyboardChord("Run Win + R", CRDRAKO_KEYBOARD_MODIFIER.LEFT_WIN, 0x15);
+    addKeyboardChord("Open Settings Win + I", CRDRAKO_KEYBOARD_MODIFIER.LEFT_WIN, 0x0c);
+    addKeyboardChord("Task Manager Ctrl + Shift + Esc", CRDRAKO_KEYBOARD_MODIFIER.LEFT_CTRL | CRDRAKO_KEYBOARD_MODIFIER.LEFT_SHIFT, 0x29);
+    addKeyboardChord("Reopen Closed Tab Ctrl + Shift + T", CRDRAKO_KEYBOARD_MODIFIER.LEFT_CTRL | CRDRAKO_KEYBOARD_MODIFIER.LEFT_SHIFT, 0x17);
+
+    addConsumer("Volume Up", CRDRAKO_CONSUMER_USAGE.VOLUME_UP);
+    addConsumer("Volume Down", CRDRAKO_CONSUMER_USAGE.VOLUME_DOWN);
+    addConsumer("Mute", CRDRAKO_CONSUMER_USAGE.MUTE);
+    addConsumer("Play/Pause", CRDRAKO_CONSUMER_USAGE.PLAY_PAUSE);
+    addConsumer("Next Track", CRDRAKO_CONSUMER_USAGE.NEXT_TRACK);
+    addConsumer("Previous Track", CRDRAKO_CONSUMER_USAGE.PREVIOUS_TRACK);
+    addConsumer("Stop", CRDRAKO_CONSUMER_USAGE.STOP);
+    addConsumer("Calculator", CRDRAKO_CONSUMER_USAGE.CALCULATOR);
+    addConsumer("This PC", CRDRAKO_CONSUMER_USAGE.THIS_PC);
+    addConsumer("Browser", CRDRAKO_CONSUMER_USAGE.BROWSER);
+    addConsumer("Mail", CRDRAKO_CONSUMER_USAGE.MAIL);
+    addConsumer("Media Player", CRDRAKO_CONSUMER_USAGE.MEDIA_PLAYER);
+    addConsumer("WWW Home", CRDRAKO_CONSUMER_USAGE.WWW_HOME);
+    addConsumer("WWW Refresh", CRDRAKO_CONSUMER_USAGE.WWW_REFRESH);
+    addConsumer("Lighting Up", CRDRAKO_CONSUMER_USAGE.LIGHTING_UP);
+    addConsumer("Lighting Down", CRDRAKO_CONSUMER_USAGE.LIGHTING_DOWN);
 
     return Object.freeze(actions);
   })();
@@ -1819,6 +1921,7 @@
     back: "Back",
     backward: "Back",
     forward: "Forward",
+    "dpi loop up": "DPI Loop Up",
     dpiloop: "DPI Loop",
     "dpi loop": "DPI Loop",
     disable: "Disable",
@@ -1831,8 +1934,22 @@
     mute: "Mute",
     "play pause": "Play/Pause",
     "play/pause": "Play/Pause",
+    next: "Next Track",
     "next track": "Next Track",
+    previous: "Previous Track",
     "previous track": "Previous Track",
+    stop: "Stop",
+    "stop playback": "Stop",
+    calculator: "Calculator",
+    "this pc": "This PC",
+    "my computer": "This PC",
+    browser: "Browser",
+    mail: "Mail",
+    "media player": "Media Player",
+    "www home": "WWW Home",
+    "www refresh": "WWW Refresh",
+    "lighting up": "Lighting Up",
+    "lighting down": "Lighting Down",
   });
 
   const FUNCKEY_KEYCODE_TO_LABEL = (() => {
@@ -1868,7 +1985,10 @@
   function encodeButtonPayload(funckey, keycode) {
     const fk = clampU8(funckey);
     const kc = clampInt(keycode, 0, 0xffff);
-    if (fk === 0x02 || fk === 0x40 || kc > 0xff) {
+    if (
+      fk === CRDRAKO_KEYMAP_ACTION_TYPE.KEYBOARD_CODE
+      || fk === CRDRAKO_KEYMAP_ACTION_TYPE.CONSUMER_KEYS
+    ) {
       return [(kc >> 8) & 0xff, kc & 0xff];
     }
     if (kc > 0) return [kc & 0xff];
@@ -1878,7 +1998,11 @@
   function decodeButtonPayload(funckey, payloadBytes = []) {
     const fk = clampU8(funckey);
     const bytes = Array.isArray(payloadBytes) ? payloadBytes : [];
-    if (fk === 0x02 || fk === 0x40 || bytes.length >= 2) {
+    if (
+      fk === CRDRAKO_KEYMAP_ACTION_TYPE.KEYBOARD_CODE
+      || fk === CRDRAKO_KEYMAP_ACTION_TYPE.CONSUMER_KEYS
+      || bytes.length >= 2
+    ) {
       const hi = clampU8(bytes[0] ?? 0);
       const lo = clampU8(bytes[1] ?? 0);
       return ((hi << 8) | lo) & 0xffff;

@@ -7963,7 +7963,7 @@ function labelFromFunckeyKeycode(funckey, keycode) {
       return id >= 1 && id <= resolveKeymapButtonCap();
     }
 
-const defaultMap = {
+    const globalDefaultMap = {
       1: "左键",
       2: "右键",
       3: "中键",
@@ -7971,6 +7971,14 @@ const defaultMap = {
       5: "后退",
       6: "DPI循环",
     };
+    function resolveKeymapDefaultMap() {
+      const profileDefaults = adapter?.ui?.keymap?.defaultLabels;
+      if (!profileDefaults || typeof profileDefaults !== "object" || Array.isArray(profileDefaults)) {
+        return { ...globalDefaultMap };
+      }
+      return { ...globalDefaultMap, ...profileDefaults };
+    }
+    const defaultMap = resolveKeymapDefaultMap();
     const mapping = { ...defaultMap };
 
     /**
