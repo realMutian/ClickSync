@@ -487,7 +487,6 @@ id: "atk",
   });
 
   const CRDRAKO_LOD_VALUES = Object.freeze([0.7, 1, 2]);
-  const CRDRAKO_LIGHT_EFFECT_VALUES = Object.freeze([4, 5]);
 
   function nearestCrdrakoLod(value) {
     const n = toNumber(value);
@@ -495,16 +494,6 @@ id: "atk",
     return CRDRAKO_LOD_VALUES.reduce((best, item) => (
       Math.abs(item - n) < Math.abs(best - n) ? item : best
     ), CRDRAKO_LOD_VALUES[0]);
-  }
-
-  function normalizeCrdrakoLightEffectMode(value) {
-    const raw = value && typeof value === "object" && !Array.isArray(value)
-      ? value.mode
-      : value;
-    const n = toNumber(raw);
-    if (!Number.isFinite(n)) return undefined;
-    const rounded = Math.round(n);
-    return CRDRAKO_LIGHT_EFFECT_VALUES.includes(rounded) ? rounded : undefined;
   }
 
   function writeCrdrakoPerformanceMode(value) {
@@ -547,16 +536,8 @@ id: "atk",
       lod: crdrakoTexts.lod,
       led: crdrakoTexts.led,
       perfMode: crdrakoTexts.perfMode,
-      lights: {
-        dpi: [
-          { val: 4, label: "Effect 4", cls: "adv-cycle-mode-1" },
-          { val: 5, label: "Effect 5", cls: "adv-cycle-mode-2" },
-        ],
-      },
       advancedPanels: {
-        dpiLightEffect: {
-          requiresCapabilities: ["lightingEffect"],
-        },
+        dpiLightEffect: { enabled: false },
       },
     },
     ranges: window.AppConfig?.ranges?.crdrako,
@@ -579,7 +560,7 @@ id: "atk",
       commProtocolMode: null,
       sensorAngle: null,
       linearCorrection: "angleSnap",
-      dpiLightEffect: "lightingEffect",
+      dpiLightEffect: null,
       receiverLightEffect: null,
       staticLedColor: null,
     },
@@ -640,13 +621,6 @@ id: "atk",
         read: (raw) => nearestCrdrakoLod(raw),
       },
       linearCorrection: { write: (v) => !!v, read: readBool },
-      dpiLightEffect: {
-        write: (v) => {
-          const mode = normalizeCrdrakoLightEffectMode(v);
-          return mode == null ? undefined : { mode };
-        },
-        read: (raw) => normalizeCrdrakoLightEffectMode(raw),
-      },
     },
     actions: {
       activeDpiSlotIndex: async ({ hidApi, value }) => {
@@ -676,7 +650,7 @@ id: "atk",
       hasCommProtocol: false,
       hasLongRange: false,
       hasAtkLights: false,
-      hasDpiLightCycle: true,
+      hasDpiLightCycle: false,
       hasReceiverLightCycle: false,
       hasStaticLedColorPanel: false,
       hasDpiColors: false,

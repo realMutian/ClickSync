@@ -268,3 +268,36 @@ Not changed in this round:
 - `src/core/app.js`, `src/refactor/refactor.core.js`, and `src/core/device_runtime.js`.
 - DPI, polling, LOD, debounce, MotionSync, Ripple, competitive mode, battery, device recognition, preview image assets, and mouse-button-to-mouse-button mapping logic.
 - Other mouse models, keyboard feature implementation, macro support, UI/CSS styles, and `crdrako-official-js/`.
+
+## 12. CRDRAKO Cleanup: Remove DPI Light Effect Entry
+
+Date: 2026-05-19
+
+Changed files:
+
+- `src/refactor/refactor.profiles.js`
+
+What was changed:
+
+- Disabled the CRDRAKO DPI light effect advanced panel.
+- Removed the CRDRAKO `ui.lights.dpi` options that exposed unsupported DPI light effect choices.
+- Cleared the CRDRAKO `keyMap.dpiLightEffect` mapping so the generic DPI light control no longer writes to `lightingEffect`.
+- Removed the CRDRAKO `transforms.dpiLightEffect` mapping and the local helpers that only supported that unsupported UI entry.
+- Set `features.hasDpiLightCycle` to `false` for CRDRAKO.
+
+Verification:
+
+- Passed `node --check src/refactor/refactor.profiles.js`.
+
+Manual real-device checks:
+
+1. Open the CRDRAKO settings page and confirm the DPI light effect entry is not shown.
+2. Confirm normal DPI read/set still works and DPI stages still render correctly.
+3. Confirm polling, LOD, debounce, MotionSync, competitive mode, battery, key mapping, and preview image still behave as before.
+
+Not changed in this round:
+
+- `src/protocols/protocol_api_crdrkao.js`, `src/refactor/refactor.core.js`, `src/core/app.js`, and `src/core/device_runtime.js`.
+- CRDRAKO protocol `lightingEffect` / `lightness` code.
+- DPI read/set, polling, LOD, debounce, MotionSync, Ripple, competitive mode, battery, button mapping, keyboard/media key mapping, preview image, and device recognition.
+- Other mouse models, keyboard features, UI/CSS styles, image assets, and `crdrako-official-js/`.
