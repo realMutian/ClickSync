@@ -124,6 +124,8 @@
     buttonCombine: true,
     debounceTime: true,
     speedEnable: true,
+    scrollHp: true,
+    sensorAngle: true,
     keyMapping: true,
     lightingEffect: true,
     lightness: true,
@@ -165,6 +167,8 @@
       buttonCombine: false,
       debounceTime: false,
       speedEnable: false,
+      scrollHp: false,
+      sensorAngle: false,
       keyMapping: false,
       lightingEffect: false,
       lightness: false,
@@ -860,6 +864,52 @@
         });
       },
 
+      getScrollHP(deviceId = CRDRAKO_DEVICE_ID_DEFAULT, targetId = CRDRAKO_PROFILE_ID_DEFAULT) {
+        return ProtocolCodec.encodeCrdrakoReport({
+          deviceId,
+          commandClass: 0x00,
+          commandId: 0x99,
+          dataSize: 0x04,
+          arguments: [normalizeProfileId(targetId)],
+        });
+      },
+
+      setScrollHP(deviceId = CRDRAKO_DEVICE_ID_DEFAULT, targetId = CRDRAKO_PROFILE_ID_DEFAULT, rollerMode = 0, windowTime = 100) {
+        const ms = TRANSFORMERS.normalizeScrollHpWindowMs(windowTime);
+        return ProtocolCodec.encodeCrdrakoReport({
+          deviceId,
+          commandClass: 0x00,
+          commandId: 0x19,
+          dataSize: 0x04,
+          arguments: [
+            normalizeProfileId(targetId),
+            TRANSFORMERS.normalizeScrollHpMode(rollerMode),
+            (ms >> 8) & 0xff,
+            ms & 0xff,
+          ],
+        });
+      },
+
+      getAngleTune(deviceId = CRDRAKO_DEVICE_ID_DEFAULT, targetId = CRDRAKO_PROFILE_ID_DEFAULT) {
+        return ProtocolCodec.encodeCrdrakoReport({
+          deviceId,
+          commandClass: 0x01,
+          commandId: 0x94,
+          dataSize: 0x02,
+          arguments: [normalizeProfileId(targetId), 0x00],
+        });
+      },
+
+      setAngleTune(deviceId = CRDRAKO_DEVICE_ID_DEFAULT, targetId = CRDRAKO_PROFILE_ID_DEFAULT, angle = 0) {
+        return ProtocolCodec.encodeCrdrakoReport({
+          deviceId,
+          commandClass: 0x01,
+          commandId: 0x14,
+          dataSize: 0x02,
+          arguments: [normalizeProfileId(targetId), TRANSFORMERS.sensorAngleToRaw(angle)],
+        });
+      },
+
       getDpiStages(deviceId = CRDRAKO_DEVICE_ID_DEFAULT, targetId = CRDRAKO_PROFILE_ID_DEFAULT, slotCount = CRDRAKO_MAX_DPI_STAGES) {
         return ProtocolCodec.encodeCrdrakoReport({
           deviceId,
@@ -1032,6 +1082,8 @@
     [0x40, 4000],
     [0x80, 8000],
   ]);
+  const SCROLL_HP_MODE_VALUES = Object.freeze([0, 1, 2, 3]);
+  const SCROLL_HP_WINDOW_MS_VALUES = Object.freeze([100, 200, 300, 400, 500, 1000]);
 
   const TRANSFORMERS = Object.freeze({
     normalizePollingHz(v) {
@@ -1174,6 +1226,37 @@
 
     normalizeSpeedWindow(v) {
       return normalizeBoolean(v, false);
+    },
+
+    normalizeScrollHpMode(v, fallback = 0) {
+      const n = clampInt(v, 0, 3);
+      if (SCROLL_HP_MODE_VALUES.includes(n)) return n;
+      return SCROLL_HP_MODE_VALUES.includes(fallback) ? fallback : 0;
+    },
+
+    normalizeScrollHpWindowMs(v, fallback = 100) {
+      const n = Number(v);
+      const fb = SCROLL_HP_WINDOW_MS_VALUES.includes(Number(fallback)) ? Number(fallback) : 100;
+      if (!Number.isFinite(n)) return fb;
+      return SCROLL_HP_WINDOW_MS_VALUES.reduce((best, item) => (
+        Math.abs(item - n) < Math.abs(best - n) ? item : best
+      ), SCROLL_HP_WINDOW_MS_VALUES[0]);
+    },
+
+    normalizeSensorAngle(v, fallback = 0) {
+      const n = Number(v);
+      if (!Number.isFinite(n)) return TRANSFORMERS.normalizeSensorAngle(fallback, 0);
+      return clampInt(Math.round(n), -30, 30);
+    },
+
+    sensorAngleToRaw(v) {
+      const angle = TRANSFORMERS.normalizeSensorAngle(v);
+      return angle < 0 ? ((256 + angle) & 0xff) : clampU8(angle);
+    },
+
+    sensorAngleFromRaw(raw) {
+      const b = clampU8(raw);
+      return TRANSFORMERS.normalizeSensorAngle(b > 30 ? b - 256 : b);
     },
 
     normalizeLightness(v) {
@@ -1481,6 +1564,37 @@
       },
     },
 
+    scrollHp: {
+      key: "scrollHp",
+      kind: "virtual",
+      priority: 60,
+      plan({ pid, caps, nextState, targetId }) {
+        requireCapability(caps, "scrollHp", "scrollHp", pid);
+        const tx = txForField(pid, "scrollHp");
+        return [{
+          packet: ProtocolCodec.commands.setScrollHP(
+            tx,
+            targetId,
+            nextState.scrollHpMode,
+            nextState.scrollHpWindowMs
+          ),
+        }];
+      },
+    },
+
+    sensorAngle: {
+      key: "sensorAngle",
+      kind: "direct",
+      priority: 61,
+      plan({ pid, caps, nextState, targetId }) {
+        requireCapability(caps, "sensorAngle", "sensorAngle", pid);
+        const tx = txForField(pid, "sensorAngle");
+        return [{
+          packet: ProtocolCodec.commands.setAngleTune(tx, targetId, nextState.sensorAngle),
+        }];
+      },
+    },
+
     lightingEffect: {
       key: "lightingEffect",
       kind: "direct",
@@ -1551,6 +1665,9 @@
         "debounceTime",
         "speedEnable",
         "speedWindow",
+        "scrollHpMode",
+        "scrollHpWindowMs",
+        "sensorAngle",
         "lightingEffect",
         "lightness",
         "dpiStageColors",
@@ -1667,6 +1784,17 @@
       if (Object.prototype.hasOwnProperty.call(patch, "speedWindow")) {
         next.speedWindow = TRANSFORMERS.normalizeSpeedWindow(patch.speedWindow);
       }
+      if (Object.prototype.hasOwnProperty.call(patch, "scrollHpMode")) {
+        next.scrollHpMode = TRANSFORMERS.normalizeScrollHpMode(patch.scrollHpMode, next.scrollHpMode);
+        next.scrollHpWindowMs = TRANSFORMERS.normalizeScrollHpWindowMs(next.scrollHpWindowMs, 100);
+      }
+      if (Object.prototype.hasOwnProperty.call(patch, "scrollHpWindowMs")) {
+        next.scrollHpWindowMs = TRANSFORMERS.normalizeScrollHpWindowMs(patch.scrollHpWindowMs, next.scrollHpWindowMs);
+        next.scrollHpMode = TRANSFORMERS.normalizeScrollHpMode(next.scrollHpMode, 0);
+      }
+      if (Object.prototype.hasOwnProperty.call(patch, "sensorAngle")) {
+        next.sensorAngle = TRANSFORMERS.normalizeSensorAngle(patch.sensorAngle, next.sensorAngle);
+      }
       if (Object.prototype.hasOwnProperty.call(patch, "lightingEffect")) {
         next.lightingEffect = TRANSFORMERS.normalizeLightingEffect(patch.lightingEffect, next.lightingEffect);
       } else {
@@ -1704,6 +1832,8 @@
       if (has("buttonCombine")) keys.push("buttonCombine");
       if (has("debounceTime")) keys.push("debounceTime");
       if (has("speedEnable") || has("speedWindow")) keys.push("speedEnable");
+      if (has("scrollHpMode") || has("scrollHpWindowMs")) keys.push("scrollHp");
+      if (has("sensorAngle")) keys.push("sensorAngle");
       if (has("lightingEffect")) keys.push("lightingEffect");
       if (has("lightness")) keys.push("lightness");
       if (has("dpiStageColors")) keys.push("dpiStageColors");
@@ -2130,6 +2260,8 @@
         buttonCombine: !!caps.buttonCombine,
         debounceTime: !!caps.debounceTime,
         speedEnable: !!caps.speedEnable,
+        scrollHp: !!caps.scrollHp,
+        sensorAngle: !!caps.sensorAngle,
         keyMapping: !!caps.keyMapping,
         lightingEffect: !!caps.lightingEffect,
         lightness: !!caps.lightness,
@@ -2230,6 +2362,9 @@
         debounceTime: 8,
         speedEnable: false,
         speedWindow: 0,
+        scrollHpMode: 0,
+        scrollHpWindowMs: 100,
+        sensorAngle: 0,
         lightingEffect: {
           zone: 0,
           mode: 0,
@@ -2767,6 +2902,25 @@
         if (speed?.raw) {
           updates.speedEnable = !!ProtocolCodec.valueAt(speed, 0, 0);
           updates.speedWindow = !!ProtocolCodec.valueAt(speed, 1, 0);
+        }
+      }
+      if (caps.scrollHp) {
+        const scrollHp = await this._safeQuery(ProtocolCodec.commands.getScrollHP(tx, targetId));
+        if (scrollHp?.raw) {
+          const mode = ProtocolCodec.valueAt(scrollHp, 0, 0);
+          const windowTime = (ProtocolCodec.valueAt(scrollHp, 1, 0) << 8)
+            + ProtocolCodec.valueAt(scrollHp, 2, 0);
+          updates.scrollHpMode = TRANSFORMERS.normalizeScrollHpMode(mode, this._cfg?.scrollHpMode ?? 0);
+          updates.scrollHpWindowMs = TRANSFORMERS.normalizeScrollHpWindowMs(
+            windowTime,
+            this._cfg?.scrollHpWindowMs ?? 100
+          );
+        }
+      }
+      if (caps.sensorAngle) {
+        const angleTune = await this._safeQuery(ProtocolCodec.commands.getAngleTune(tx, targetId));
+        if (angleTune?.raw) {
+          updates.sensorAngle = TRANSFORMERS.sensorAngleFromRaw(ProtocolCodec.valueAt(angleTune, 0, 0));
         }
       }
       if (caps.lightness) {

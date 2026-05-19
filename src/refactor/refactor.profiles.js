@@ -227,6 +227,7 @@
         hasSurfaceMode: false,
         hasBhopDelay: false,
         hasSpeedClick: false,
+        hasScrollHp: false,
         // When true, UI defers local slot-count repaint until device config ack to avoid transient DPI jumps.
         deferDpiSlotCountUiUntilAck: false,
         ledMasterBySecondarySurface: false,
@@ -488,6 +489,8 @@ id: "atk",
   });
 
   const CRDRAKO_LOD_VALUES = Object.freeze([0.7, 1, 2]);
+  const CRDRAKO_SCROLL_HP_MODES = Object.freeze([0, 1, 2, 3]);
+  const CRDRAKO_SCROLL_HP_WINDOWS = Object.freeze([100, 200, 300, 400, 500, 1000]);
 
   function nearestCrdrakoLod(value) {
     const n = toNumber(value);
@@ -509,6 +512,27 @@ id: "atk",
   function readCrdrakoPerformanceMode(raw) {
     const enabled = readBool(raw);
     return enabled == null ? undefined : (enabled ? "sport" : "hp");
+  }
+
+  function normalizeCrdrakoScrollHpMode(value) {
+    const n = toNumber(value);
+    if (!Number.isFinite(n)) return undefined;
+    const mode = clamp(Math.round(n), 0, 3);
+    return CRDRAKO_SCROLL_HP_MODES.includes(mode) ? mode : undefined;
+  }
+
+  function normalizeCrdrakoScrollHpWindow(value) {
+    const n = toNumber(value);
+    if (!Number.isFinite(n)) return undefined;
+    return CRDRAKO_SCROLL_HP_WINDOWS.reduce((best, item) => (
+      Math.abs(item - n) < Math.abs(best - n) ? item : best
+    ), CRDRAKO_SCROLL_HP_WINDOWS[0]);
+  }
+
+  function normalizeCrdrakoSensorAngle(value) {
+    const n = toNumber(value);
+    if (!Number.isFinite(n)) return undefined;
+    return clamp(Math.round(n), -30, 30);
   }
 
   const CrdrakoProfile = composeDeviceProfile({
@@ -545,6 +569,15 @@ id: "atk",
         speedClickRight: {
           requiresCapabilities: ["speedEnable"],
         },
+        scrollHpMode: {
+          requiresCapabilities: ["scrollHp"],
+        },
+        scrollHpWindowMs: {
+          requiresCapabilities: ["scrollHp"],
+        },
+        sensorAngle: {
+          requiresCapabilities: ["sensorAngle"],
+        },
       },
     },
     ranges: window.AppConfig?.ranges?.crdrako,
@@ -565,10 +598,12 @@ id: "atk",
       keyScanningRate: null,
       wirelessStrategyMode: null,
       commProtocolMode: null,
-      sensorAngle: null,
+      sensorAngle: "sensorAngle",
       linearCorrection: "angleSnap",
       speedClickLeft: "speedEnable",
       speedClickRight: "speedWindow",
+      scrollHpMode: "scrollHpMode",
+      scrollHpWindowMs: "scrollHpWindowMs",
       dpiLightEffect: null,
       receiverLightEffect: null,
       staticLedColor: null,
@@ -632,6 +667,18 @@ id: "atk",
       linearCorrection: { write: (v) => !!v, read: readBool },
       speedClickLeft: { write: (v) => !!v, read: readBool },
       speedClickRight: { write: (v) => !!v, read: readBool },
+      scrollHpMode: {
+        write: normalizeCrdrakoScrollHpMode,
+        read: normalizeCrdrakoScrollHpMode,
+      },
+      scrollHpWindowMs: {
+        write: normalizeCrdrakoScrollHpWindow,
+        read: normalizeCrdrakoScrollHpWindow,
+      },
+      sensorAngle: {
+        write: normalizeCrdrakoSensorAngle,
+        read: normalizeCrdrakoSensorAngle,
+      },
     },
     actions: {
       activeDpiSlotIndex: async ({ hidApi, value }) => {
@@ -667,9 +714,9 @@ id: "atk",
       hasDpiColors: false,
       hasDpiLods: false,
       hasDpiAdvancedAxis: true,
-      hasSensorAngle: false,
-      hideSensorAngleVisualization: true,
-      hideSensorAngleCenterMark: true,
+      hasSensorAngle: true,
+      hideSensorAngleVisualization: false,
+      hideSensorAngleCenterMark: false,
       hasSurfaceFeel: true,
       showHeightViz: false,
       hideSportPerfMode: false,
@@ -681,6 +728,7 @@ id: "atk",
       hasSurfaceMode: false,
       hasBhopDelay: false,
       hasSpeedClick: true,
+      hasScrollHp: true,
       deferDpiSlotCountUiUntilAck: false,
       keymapButtonCount: 5,
       batteryReadMode: "active",

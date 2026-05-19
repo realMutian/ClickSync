@@ -220,7 +220,7 @@ const LOGITECH_DPI_STEP_SEGMENTS = Object.freeze([
           debounceMs: Array.from({ length: 9 }, (_, i) => i),
         },
         sensor: {
-          angleDeg: null,
+          angleDeg: { min: -30, max: 30, step: 1, hint: "范围 -30° ~ 30°", name: "传感器角度", sub: "范围 -30° ~ 30°", unit: "°" },
           feel: { min: 0.7, max: 2, step: 0.1, unit: "mm", name: "LOD", sub: "0.7 / 1 / 2 mm" },
         },
         dpi: {
@@ -926,6 +926,8 @@ const LOGITECH_DPI_STEP_SEGMENTS = Object.freeze([
     keyScanningRate: Object.freeze({ regions: Object.freeze(["dual-right"]), requiresFeatures: Object.freeze(["hasKeyScanRate"]), requiresCapabilities: Object.freeze([]) }),
     speedClickLeft: Object.freeze({ regions: Object.freeze(["dual-right"]), requiresFeatures: Object.freeze(["hasSpeedClick"]), requiresCapabilities: Object.freeze(["speedEnable"]) }),
     speedClickRight: Object.freeze({ regions: Object.freeze(["dual-right"]), requiresFeatures: Object.freeze(["hasSpeedClick"]), requiresCapabilities: Object.freeze(["speedEnable"]) }),
+    scrollHpMode: Object.freeze({ regions: Object.freeze(["dual-right"]), requiresFeatures: Object.freeze(["hasScrollHp"]), requiresCapabilities: Object.freeze(["scrollHp"]) }),
+    scrollHpWindowMs: Object.freeze({ regions: Object.freeze(["dual-right"]), requiresFeatures: Object.freeze(["hasScrollHp"]), requiresCapabilities: Object.freeze(["scrollHp"]) }),
     surfaceModePrimary: Object.freeze({ regions: Object.freeze(["dual-right"]), requiresFeatures: Object.freeze(["hasPrimarySurfaceToggle"]), requiresCapabilities: Object.freeze([]) }),
     primaryLedFeature: Object.freeze({ regions: Object.freeze(["dual-right"]), requiresFeatures: Object.freeze(["hasPrimaryLedFeature"]), requiresCapabilities: Object.freeze([]) }),
     dpiLightEffect: Object.freeze({ regions: Object.freeze(["dual-right"]), requiresFeatures: Object.freeze(["hasDpiLightCycle"]), requiresCapabilities: Object.freeze([]) }),

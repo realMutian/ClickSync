@@ -788,6 +788,64 @@
                 </div>
               </label>
 
+              <!-- CRDRAKO-only feature: competitive wheel mode -->
+              <div class="advShutterItem adv-cycle-item" id="scrollHpModeCycle" data-adv-item="scrollHpMode" data-adv-control="cycle" data-std-key="scrollHpMode" role="button" tabindex="0" aria-label="竞技滚轮模式" style="display: none;">
+                <div class="shutter-row">
+                  <div class="shutter-bg-base"></div>
+                  <div class="shutter-bg-next"></div>
+                  <div class="border-deco"></div>
+                  <div class="content-layer">
+                    <div class="meta">
+                      <span class="label-code">滚轮 // 模式</span>
+                      <span class="label-title">竞技滚轮</span>
+                      <span class="label-desc">设置竞技滚轮触发方向</span>
+                    </div>
+                    <div class="status-indicator">
+                      <span class="status-text cycle-text">关闭</span>
+                      <div class="crosshair"></div>
+                    </div>
+                  </div>
+                </div>
+                <div class="adv-cycle-select-wrap" aria-hidden="true" style="display: none;">
+                  <select class="input adv-cycle-select" id="scrollHpModeSelect" data-adv-item="scrollHpMode" data-adv-control="select" data-std-key="scrollHpMode" aria-label="竞技滚轮模式">
+                    <option value="0">关闭</option>
+                    <option value="2">上滚</option>
+                    <option value="3">下滚</option>
+                    <option value="1">双向</option>
+                  </select>
+                </div>
+              </div>
+
+              <!-- CRDRAKO-only feature: competitive wheel window time -->
+              <div class="advShutterItem adv-cycle-item" id="scrollHpWindowMsCycle" data-adv-item="scrollHpWindowMs" data-adv-control="cycle" data-std-key="scrollHpWindowMs" role="button" tabindex="0" aria-label="竞技滚轮窗口时间" style="display: none;">
+                <div class="shutter-row">
+                  <div class="shutter-bg-base"></div>
+                  <div class="shutter-bg-next"></div>
+                  <div class="border-deco"></div>
+                  <div class="content-layer">
+                    <div class="meta">
+                      <span class="label-code">滚轮 // 窗口</span>
+                      <span class="label-title">窗口时间</span>
+                      <span class="label-desc">设置竞技滚轮触发窗口时间</span>
+                    </div>
+                    <div class="status-indicator">
+                      <span class="status-text cycle-text">100ms</span>
+                      <div class="crosshair"></div>
+                    </div>
+                  </div>
+                </div>
+                <div class="adv-cycle-select-wrap" aria-hidden="true" style="display: none;">
+                  <select class="input adv-cycle-select" id="scrollHpWindowMsSelect" data-adv-item="scrollHpWindowMs" data-adv-control="select" data-std-key="scrollHpWindowMs" aria-label="竞技滚轮窗口时间">
+                    <option value="100">100ms</option>
+                    <option value="200">200ms</option>
+                    <option value="300">300ms</option>
+                    <option value="400">400ms</option>
+                    <option value="500">500ms</option>
+                    <option value="1000">1000ms</option>
+                  </select>
+                </div>
+              </div>
+
               <!-- Toggle 4: key scan rate / recoil assist - bit marker: bit6 -->
               <!-- Note: Chaos devices use a checkbox structure -->
               <label class="advShutterItem" data-adv-item="secondarySurfaceToggle" data-adv-control="toggle" data-std-key="surfaceModeSecondary">

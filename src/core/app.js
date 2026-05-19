@@ -1042,6 +1042,126 @@
     animateCycleVisual(container, resolvedRate, displayRate, colorClass, syncForm);
   }
 
+  const SCROLL_HP_MODE_OPTIONS = [
+    { val: 0, label: "关闭", cls: "adv-cycle-mode-0" },
+    { val: 2, label: "上滚", cls: "adv-cycle-mode-2" },
+    { val: 3, label: "下滚", cls: "adv-cycle-mode-3" },
+    { val: 1, label: "双向", cls: "adv-cycle-mode-1" },
+  ];
+  const SCROLL_HP_WINDOW_OPTIONS = [
+    { val: 100, label: "100ms", cls: "adv-cycle-mode-0" },
+    { val: 200, label: "200ms", cls: "adv-cycle-mode-1" },
+    { val: 300, label: "300ms", cls: "adv-cycle-mode-2" },
+    { val: 400, label: "400ms", cls: "adv-cycle-mode-3" },
+    { val: 500, label: "500ms", cls: "adv-cycle-mode-1" },
+    { val: 1000, label: "1000ms", cls: "adv-cycle-mode-2" },
+  ];
+
+  function normalizeScrollHpModeValue(rawValue) {
+    const n = Math.round(Number(rawValue));
+    return [0, 1, 2, 3].includes(n) ? n : 0;
+  }
+
+  function normalizeScrollHpWindowValue(rawValue) {
+    const n = Number(rawValue);
+    if (!Number.isFinite(n)) return 100;
+    return SCROLL_HP_WINDOW_OPTIONS.reduce((best, item) => (
+      Math.abs(Number(item.val) - n) < Math.abs(Number(best.val) - n) ? item : best
+    ), SCROLL_HP_WINDOW_OPTIONS[0]).val;
+  }
+
+  function updateScrollHpCycleUI(itemKey, value, options, animate = true) {
+    const container = getAdvancedCycleNode(itemKey, { region: ADV_REGION_DUAL_RIGHT });
+    if (!container || !Array.isArray(options) || !options.length) return;
+    const selectEl = getAdvancedSelectControl(itemKey, { region: ADV_REGION_DUAL_RIGHT });
+    const normalizedValue = itemKey === "scrollHpWindowMs"
+      ? normalizeScrollHpWindowValue(value)
+      : normalizeScrollHpModeValue(value);
+    const opt = options.find((item) => Number(item.val) === normalizedValue) || options[0];
+    const defaultVal = Number(options[0]?.val);
+    const colorClass = normalizeCycleClassName(opt.cls);
+    const syncForm = (nextValue) => {
+      container.dataset.value = String(nextValue);
+      container.classList.toggle("is-selected", Number(nextValue) !== defaultVal);
+      if (selectEl) selectEl.value = String(nextValue);
+    };
+
+    if (!animate) {
+      commitCycleVisual(container, opt.val, opt.label, colorClass, syncForm);
+      return;
+    }
+
+    rotateCycleCrosshair(container);
+    animateCycleVisual(container, opt.val, opt.label, colorClass, syncForm);
+  }
+
+  function readScrollHpModeFromUi() {
+    const modeSelect = getAdvancedSelectControl("scrollHpMode", { region: ADV_REGION_DUAL_RIGHT });
+    const modeCycle = getAdvancedCycleNode("scrollHpMode", { region: ADV_REGION_DUAL_RIGHT });
+    return normalizeScrollHpModeValue(modeSelect?.value || modeCycle?.dataset?.value);
+  }
+
+  function syncScrollHpWindowLock() {
+    const windowCycle = getAdvancedCycleNode("scrollHpWindowMs", { region: ADV_REGION_DUAL_RIGHT });
+    const windowSelect = getAdvancedSelectControl("scrollHpWindowMs", { region: ADV_REGION_DUAL_RIGHT });
+    let capabilityAllowed = true;
+    try {
+      capabilityAllowed = __capabilityAllowsFeature("scrollHp");
+    } catch (_) {
+      capabilityAllowed = true;
+    }
+    const locked = !hasFeature("hasScrollHp")
+      || !capabilityAllowed
+      || readScrollHpModeFromUi() === 0;
+    __setCycleLocked(windowCycle, locked);
+    if (windowSelect) windowSelect.disabled = locked;
+  }
+
+  function initScrollHpCycles() {
+    const bindCycle = (itemKey, patchKey, options, normalizeValue) => {
+      const cycleBtn = getAdvancedCycleNode(itemKey, { region: ADV_REGION_DUAL_RIGHT });
+      const selectEl = getAdvancedSelectControl(itemKey, { region: ADV_REGION_DUAL_RIGHT });
+      if (!cycleBtn || !selectEl) return;
+      const bindFlag = `${itemKey}CycleBound`;
+      if (cycleBtn.dataset[bindFlag] === "1") return;
+      cycleBtn.dataset[bindFlag] = "1";
+
+      const openSelectMenu = (event) => {
+        if (!hasFeature("hasScrollHp")) return;
+        if (!__capabilityAllowsFeature("scrollHp")) return;
+        if (cycleBtn.getAttribute("aria-hidden") === "true") return;
+        if (cycleBtn.getAttribute("aria-disabled") === "true") return;
+        if (itemKey === "scrollHpWindowMs" && readScrollHpModeFromUi() === 0) return;
+        event?.preventDefault?.();
+        event?.stopPropagation?.();
+        openXSelectForSelect(selectEl, cycleBtn.querySelector(".shutter-row") || cycleBtn);
+      };
+
+      cycleBtn.addEventListener("click", openSelectMenu);
+      cycleBtn.addEventListener("keydown", (event) => {
+        if (event.key === "Enter" || event.key === " ") {
+          event.preventDefault();
+          openSelectMenu(event);
+        }
+      });
+      selectEl.addEventListener("change", () => {
+        const nextValue = normalizeValue(selectEl.value);
+        updateScrollHpCycleUI(itemKey, nextValue, options, false);
+        syncScrollHpWindowLock();
+        if (!hasFeature("hasScrollHp")) return;
+        if (!__capabilityAllowsFeature("scrollHp")) return;
+        if (itemKey === "scrollHpWindowMs" && readScrollHpModeFromUi() === 0) return;
+        enqueueDevicePatch({ [patchKey]: nextValue });
+      });
+    };
+
+    bindCycle("scrollHpMode", "scrollHpMode", SCROLL_HP_MODE_OPTIONS, normalizeScrollHpModeValue);
+    bindCycle("scrollHpWindowMs", "scrollHpWindowMs", SCROLL_HP_WINDOW_OPTIONS, normalizeScrollHpWindowValue);
+    updateScrollHpCycleUI("scrollHpMode", readScrollHpModeFromUi(), SCROLL_HP_MODE_OPTIONS, false);
+    updateScrollHpCycleUI("scrollHpWindowMs", 100, SCROLL_HP_WINDOW_OPTIONS, false);
+    syncScrollHpWindowLock();
+  }
+
   /**
    * Initialize polling rate cycle behavior.
    * Purpose: keep UI and config in sync when polling rate changes.
@@ -1078,6 +1198,7 @@
 
 
   initKeyScanningRateCycle();
+  initScrollHpCycles();
 
 
   const DEFAULT_DPI_LIGHT_EFFECT_OPTIONS = [
@@ -2019,14 +2140,18 @@ async function enterAppWithLiquidTransition(origin = null) {
       menu,
       valueEl,
       _lastRect: null,
+      _anchorEl: null,
       position() {
         if (!menu.classList.contains("open")) return;
-        if (!document.body.contains(menu) || !document.body.contains(trigger)) {
+        const anchor = inst._anchorEl && document.body.contains(inst._anchorEl)
+          ? inst._anchorEl
+          : trigger;
+        if (!document.body.contains(menu) || !document.body.contains(anchor)) {
           inst.close();
           return;
         }
 
-        const r = trigger.getBoundingClientRect();
+        const r = anchor.getBoundingClientRect();
         inst._lastRect = r;
 
         const gap = 8;
@@ -2101,6 +2226,8 @@ async function enterAppWithLiquidTransition(origin = null) {
       sync() {
         const selOpt = selectEl.selectedOptions?.[0] || selectEl.options?.[selectEl.selectedIndex];
         valueEl.textContent = selOpt?.textContent ?? selOpt?.label ?? "";
+        trigger.disabled = !!selectEl.disabled;
+        trigger.setAttribute("aria-disabled", selectEl.disabled ? "true" : "false");
 
         const v = String(selectEl.value ?? "");
         Array.from(menu.querySelectorAll(".xSelectOption")).forEach((btn) => {
@@ -2108,8 +2235,14 @@ async function enterAppWithLiquidTransition(origin = null) {
           btn.setAttribute("aria-selected", isSel ? "true" : "false");
         });
       },
-      open() {
-        if (menu.classList.contains("open")) return;
+      open(anchorEl = null) {
+        if (selectEl.disabled) return;
+        inst._anchorEl = anchorEl instanceof Element ? anchorEl : null;
+        inst.sync();
+        if (menu.classList.contains("open")) {
+          inst.position();
+          return;
+        }
         closeAllXSelect(wrap);
         wrap.classList.add("open");
 
@@ -2132,6 +2265,7 @@ async function enterAppWithLiquidTransition(origin = null) {
 
         if (inst._hostPanel) inst._hostPanel.classList.remove("xSelectActive");
         inst._hostPanel = null;
+        inst._anchorEl = null;
         trigger.setAttribute("aria-expanded", "false");
         menu.classList.remove("open");
         menu.style.display = "none";
@@ -2151,10 +2285,12 @@ async function enterAppWithLiquidTransition(origin = null) {
 
     trigger.addEventListener("click", (e) => {
       e.preventDefault();
+      if (selectEl.disabled) return;
       inst.toggle();
     });
 
     trigger.addEventListener("keydown", (e) => {
+      if (selectEl.disabled) return;
       if (e.key === "Enter" || e.key === " ") {
         e.preventDefault();
         inst.toggle();
@@ -2218,6 +2354,14 @@ async function enterAppWithLiquidTransition(origin = null) {
         true
       );
     }
+  }
+
+  function openXSelectForSelect(selectEl, anchorEl = null) {
+    if (!selectEl || selectEl.disabled) return false;
+    const inst = xSelectMap.get(selectEl);
+    if (!inst) return false;
+    inst.open(anchorEl);
+    return true;
   }
 
   /**
@@ -3830,6 +3974,7 @@ function lockEl(el) {
     __setCycleLocked(staticLedColorPanel, lockStaticColor);
     __setSliderLocked(receiverSlider, lockReceiver);
     __setSliderLocked(feelInput, lockFeel);
+    syncScrollHpWindowLock();
   }
 
   /**
@@ -9185,6 +9330,17 @@ function openDrawer(btn) {
     if (speedClickRight != null) {
       setCb(getAdvancedToggleInput("speedClickRight", { region: ADV_REGION_DUAL_RIGHT }), speedClickRight);
     }
+
+    const scrollHpMode = readMerged("scrollHpMode");
+    if (hasFeature("hasScrollHp") && scrollHpMode != null) {
+      updateScrollHpCycleUI("scrollHpMode", scrollHpMode, SCROLL_HP_MODE_OPTIONS, false);
+    }
+
+    const scrollHpWindowMs = readMerged("scrollHpWindowMs");
+    if (hasFeature("hasScrollHp") && scrollHpWindowMs != null) {
+      updateScrollHpCycleUI("scrollHpWindowMs", scrollHpWindowMs, SCROLL_HP_WINDOW_OPTIONS, false);
+    }
+    syncScrollHpWindowLock();
 
     const secondarySurface = readMerged("surfaceModeSecondary");
     if (secondarySurface != null) {
